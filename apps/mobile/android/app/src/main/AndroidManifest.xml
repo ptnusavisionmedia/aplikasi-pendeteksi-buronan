@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for the app's real API calls (apps/api). The Flutter template only
+         declares this in src/debug and src/profile (for hot reload/tooling), which is
+         why a release build could install and launch fine but silently fail every
+         network request. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Sigap Buronan"
         android:name="${applicationName}"

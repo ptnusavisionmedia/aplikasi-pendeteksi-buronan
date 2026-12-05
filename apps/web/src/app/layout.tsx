@@ -12,6 +12,7 @@ const poppins = Poppins({
 export const metadata: Metadata = {
   title: "Sigap Buronan",
   description: "Platform deteksi wajah buronan berbasis AI untuk aparat, keamanan swasta, instansi hukum, dan masyarakat.",
+  icons: { icon: "/logo.png" },
 };
 
 export default function RootLayout({

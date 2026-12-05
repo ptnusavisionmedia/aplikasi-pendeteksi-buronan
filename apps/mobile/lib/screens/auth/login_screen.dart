@@ -61,12 +61,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 32),
               Row(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(10)),
-                    child: const Icon(Icons.shield_outlined, color: Colors.white, size: 20),
-                  ),
+                  Image.asset('assets/branding/logo.png', width: 36, height: 36),
                   const SizedBox(width: 10),
                   const Text('Sigap Buronan', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
                 ],

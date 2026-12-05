@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { ShieldAlert, Camera, Send } from "lucide-react";
+import { Camera, Send } from "lucide-react";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
 import { Field, Input, Textarea, PrimaryButton, ErrorText, Checkbox } from "@/components/form";
+import { BrandLogo } from "@/components/brand-logo";
 
 export default function LaporPage() {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -44,11 +45,8 @@ export default function LaporPage() {
   return (
     <div className="min-h-screen bg-canvas flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-[420px]">
-        <div className="flex items-center gap-2.5 mb-6 justify-center">
-          <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-white">
-            <ShieldAlert className="w-[20px] h-[20px]" />
-          </div>
-          <span className="font-extrabold text-[17px] tracking-tight">Sigap Buronan</span>
+        <div className="mb-6 flex justify-center">
+          <BrandLogo />
         </div>
 
         <div className="bento-cell shadow-card">

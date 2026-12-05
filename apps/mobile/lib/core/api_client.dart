@@ -12,6 +12,8 @@ const String apiBaseUrl = String.fromEnvironment(
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl, connectTimeout: const Duration(seconds: 15)));
 
+  dio.interceptors.add(LogInterceptor(requestBody: true, responseBody: true, error: true));
+
   dio.interceptors.add(InterceptorsWrapper(
     onRequest: (options, handler) {
       final token = ref.read(authProvider).token;

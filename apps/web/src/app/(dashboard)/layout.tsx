@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import {
-  ShieldAlert,
   LayoutGrid,
   UserSearch,
   Camera,
@@ -22,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth-store";
 import { GlobalSearch } from "@/components/global-search";
+import { BrandLogo } from "@/components/brand-logo";
 import type { Role } from "@/lib/types";
 
 interface NavItem {
@@ -59,11 +59,8 @@ function SidebarContent({
 }) {
   return (
     <>
-      <div className="flex items-center gap-2.5 px-1 mb-8">
-        <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center text-white shrink-0">
-          <ShieldAlert className="w-[18px] h-[18px]" />
-        </div>
-        <span className="font-extrabold text-[15px] tracking-tight">Sigap Buronan</span>
+      <div className="px-1 mb-8">
+        <BrandLogo size="sm" />
       </div>
       <nav className="flex flex-col gap-1 text-[13.5px]">
         {visibleNav.map((item) => {

@@ -55,6 +55,22 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.3
+
+# Config for `dart run flutter_launcher_icons` — regenerates android/ic_launcher*
+# and ios/AppIcon.appiconset from assets/branding/logo.png (the same brand mark
+# used in-app). White background keeps the navy logo legible on both light and
+# dark home screens; Android adaptive icon padding avoids the shield/camera mark
+# getting clipped by circular/squircle OEM icon masks.
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/branding/logo.png"
+  background_color: "#FFFFFF"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/branding/logo.png"
+  adaptive_icon_foreground_inset: 24
+  remove_alpha_ios: true
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -69,6 +85,7 @@ flutter:
 
   assets:
     - assets/sponsor/
+    - assets/branding/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
