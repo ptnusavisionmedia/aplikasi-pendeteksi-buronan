@@ -35,6 +35,7 @@ Platform deteksi wajah berbasis AI yang menghubungkan jaringan CCTV publik/swast
 
 ### Panduan
 - [[07-Guides/Panduan Instalasi (Lokal dan Cloud)|Panduan Instalasi — Opsi Lokal & Opsi Cloud]] — **mulai dari sini**: dua cara memasang aplikasi (Docker lokal vs Supabase/Upstash/Qdrant Cloud), migrasi data, cara berpindah mode
+- [[07-Guides/Prompt Setup di Komputer Baru (untuk AI)|Prompt Setup di Komputer Baru (untuk AI)]] — prompt siap-tempel untuk asisten AI saat project dipasang di komputer lain (mode cloud), lengkap dengan larangan dan hal yang harus ditanyakan
 - [[07-Guides/Panduan Setup Development|Panduan Setup Development]] — cara menjalankan seluruh stack di lokal (infra, env, migrasi, troubleshooting)
 - [[07-Guides/Panduan Install Flutter|Panduan Install Flutter]] — cara install Flutter SDK di Windows
 - [[07-Guides/Cara Kerja Aplikasi|Cara Kerja Aplikasi]] — alur end-to-end tiap fitur, dipetakan ke file kode asli
