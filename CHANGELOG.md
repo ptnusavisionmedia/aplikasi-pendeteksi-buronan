@@ -22,6 +22,16 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
   dihapus dari otorisasi; 2FA wajib untuk semua Admin; dashboard web khusus Admin.
 - `POST /auth/login` untuk Admin kini menyertakan `requiresOtpSetup` dan `otpSetup` (aditif).
 
+### Fixed
+- **Deteksi CCTV live bisa mati diam-diam dan tidak bisa diaktifkan ulang** (`services/detection-engine/app/services/cctv_stream.py`).
+  Worker deteksi tidak menangani error, jadi satu kegagalan (timeout Qdrant Cloud, upload Supabase,
+  webhook API) mematikannya tanpa log. Task yang sudah mati tetap terdaftar sehingga `start_feed`
+  menolak memulai ulang feed itu; hanya restart detection-engine yang memulihkan, sementara dashboard
+  tetap menampilkan "Terhubung". Sekarang frame yang gagal dilewati (backoff 2 detik, traceback dicatat
+  maksimal sekali per 30 detik per feed), `start_feed` memulai ulang loop yang sudah berhenti, dan
+  cooldown laporan baru dihitung setelah webhook terkirim (sebelumnya laporan yang gagal ikut
+  dibungkam selama cooldown).
+
 ### Security
 - Mobile: `LogInterceptor` hanya aktif di debug dan tidak lagi mencatat body/header (sebelumnya bisa membocorkan password/token).
 

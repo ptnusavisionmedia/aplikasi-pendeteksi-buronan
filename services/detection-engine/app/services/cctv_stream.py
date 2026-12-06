@@ -136,12 +136,34 @@ def get_latest_detections(feed_id: str) -> list[dict] | None:
 
 
 async def start_feed(feed_id: str, rtsp_url: str) -> None:
-    if feed_id in _running_tasks:
-        return
+    existing = _running_tasks.get(feed_id)
+    if existing is not None:
+        if not existing.done():
+            return
+        # The capture loop for this feed already ended (crashed, or finished unexpectedly) but was
+        # never removed from the registry. Without this, every later re-arm (feed toggled back on,
+        # API reboot via armActiveCctvFeeds) returned early here and the feed silently stayed
+        # without detection until detection-engine itself was restarted.
+        logger.warning("Capture loop untuk feed %s sudah berhenti; memulai ulang.", feed_id)
+        await stop_feed(feed_id)
     grabber = _FrameGrabber(rtsp_url)
     grabber.start()
     _grabbers[feed_id] = grabber
-    _running_tasks[feed_id] = asyncio.create_task(_capture_loop(feed_id, grabber))
+    task = asyncio.create_task(_capture_loop(feed_id, grabber))
+    task.add_done_callback(lambda t, fid=feed_id: _log_capture_loop_exit(fid, t))
+    _running_tasks[feed_id] = task
+
+
+def _log_capture_loop_exit(feed_id: str, task: asyncio.Task) -> None:
+    """Surfaces a capture loop that dies on its own. Workers already catch per-frame errors, so
+    reaching here with an exception means something unexpected — it must not stay invisible."""
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        logger.error("Capture loop untuk feed %s berhenti karena error", feed_id, exc_info=exc)
+    else:
+        logger.warning("Capture loop untuk feed %s berhenti tanpa diminta", feed_id)
 
 
 async def stop_feed(feed_id: str) -> None:
@@ -156,6 +178,7 @@ async def stop_feed(feed_id: str) -> None:
     for key in [k for k in _vote_counts if k[0] == feed_id]:
         del _vote_counts[key]
     _dwell_tracking.pop(feed_id, None)
+    _error_log_state.pop(feed_id, None)
 
 
 def _preflight_error(rtsp_url: str, timeout: float = 4.0) -> str | None:
@@ -340,6 +363,28 @@ async def _capture_loop(feed_id: str, grabber: "_FrameGrabber") -> None:
         pass
 
 
+# After a frame fails to process (Qdrant/storage/webhook unreachable, etc.), the worker pauses this
+# long before taking the next frame, so an outage doesn't turn into a hot loop of failing calls.
+_ERROR_BACKOFF_SECONDS = 2.0
+# Full tracebacks for repeated failures on the same feed are logged at most this often; failures in
+# between are only counted, so a sustained outage doesn't flood the log every frame.
+_ERROR_LOG_INTERVAL_SECONDS = 30.0
+# Per-feed (last time a traceback was logged, failures suppressed since then).
+_error_log_state: dict[str, tuple[float, int]] = {}
+
+
+def _log_frame_error(feed_id: str) -> None:
+    """Must be called from inside an `except` block (uses logger.exception)."""
+    now = time.time()
+    last_logged, suppressed = _error_log_state.get(feed_id, (0.0, 0))
+    if now - last_logged >= _ERROR_LOG_INTERVAL_SECONDS:
+        extra = f" ({suppressed} error lain sejak log terakhir)" if suppressed else ""
+        logger.exception("Gagal memproses frame untuk feed %s%s", feed_id, extra)
+        _error_log_state[feed_id] = (now, 0)
+    else:
+        _error_log_state[feed_id] = (last_logged, suppressed + 1)
+
+
 async def _detection_worker(feed_id: str, grabber: "_FrameGrabber") -> None:
     idle_poll_seconds = min(0.5, settings.cctv_capture_interval_seconds)
     while True:
@@ -347,7 +392,16 @@ async def _detection_worker(feed_id: str, grabber: "_FrameGrabber") -> None:
         if frame is None:
             await asyncio.sleep(idle_poll_seconds)
             continue
-        await _process_frame(feed_id, frame, captured_at)
+        try:
+            await _process_frame(feed_id, frame, captured_at)
+        except Exception:
+            # Previously any single failure here (e.g. a Qdrant Cloud timeout, a Supabase upload
+            # error, the API webhook being unreachable) killed this worker with no log at all,
+            # and once every worker had died the feed had no detection while the dashboard still
+            # showed it as connected. One bad frame is now skipped; the worker keeps going.
+            # (CancelledError is not an Exception subclass, so stop_feed still works.)
+            _log_frame_error(feed_id)
+            await asyncio.sleep(_ERROR_BACKOFF_SECONDS)
 
 
 def _downscale_for_detection(frame):
@@ -481,7 +535,6 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
                 last = _last_reported_at.get(report_key)
                 if last is not None and now - last < settings.cctv_report_cooldown_seconds:
                     continue
-            _last_reported_at[report_key] = now
 
             if snapshot_url is None:
                 # Evidence snapshot uses the original full-resolution frame, not the downscaled
@@ -500,3 +553,7 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
                 },
                 timeout=10.0,
             )
+            # Only start the cooldown once the report actually reached the API. Setting it before
+            # the upload/webhook meant a failed attempt still muted this match for the whole
+            # cooldown window, so the detection was lost instead of retried on the next tick.
+            _last_reported_at[report_key] = now
