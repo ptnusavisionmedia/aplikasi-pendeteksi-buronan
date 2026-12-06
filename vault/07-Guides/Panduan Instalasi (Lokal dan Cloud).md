@@ -67,6 +67,14 @@ Pilih region yang sama/berdekatan untuk semuanya (disarankan Singapore).
 
 ### B2. Isi `.env`
 
+Template kosong siap-isi sudah ada di repo — salin lalu isi nilai bertanda `<...>`:
+```bash
+cp apps/api/.env.cloud.example apps/api/.env
+cp services/detection-engine/.env.cloud.example services/detection-engine/.env
+cp apps/web/.env.local.example apps/web/.env.local
+```
+Nilai kuncinya (ringkas):
+
 `apps/api/.env`:
 ```
 DATABASE_URL="postgresql://postgres.<ref>:<password>@<region>.pooler.supabase.com:6543/postgres?pgbouncer=true"

@@ -11,6 +11,7 @@ Salin seluruh blok di bawah ke asisten AI (Claude Code atau sejenisnya) yang dij
 **Sebelum menempel prompt**, siapkan sendiri:
 1. Repo sudah di-clone: `git clone https://github.com/ptnusavisionmedia/aplikasi-pendeteksi-buronan.git`
 2. Tiga file dari komputer lama sudah disalin ke tempat yang sama (lewat flashdisk; jangan lewat chat/email): `apps/api/.env`, `services/detection-engine/.env`, `apps/web/.env.local`.
+   Alternatif bila file lama tidak bisa disalin: buat dari template `apps/api/.env.cloud.example`, `services/detection-engine/.env.cloud.example`, dan `apps/web/.env.local.example`, lalu isi sendiri kredensialnya (nilainya harus menunjuk project Supabase/Upstash/Qdrant yang sama).
 3. Komputer lama **dimatikan** dulu service-nya (API + detection engine), supaya tidak ada dua mesin memproses kamera yang sama.
 
 ## Prompt
