@@ -6,12 +6,13 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 const PASSWORD = "TestPassword123!";
-const ROLES_REQUIRING_2FA = ["APARAT", "INSTANSI_HUKUM"];
+// FR-33: 2FA wajib untuk semua ADMIN. Secret di-seed supaya akun uji langsung bisa login.
+const ROLES_REQUIRING_2FA = ["ADMIN"];
 
 type SeedUser = {
   email: string;
   nama: string;
-  role: "ADMIN" | "APARAT" | "KEAMANAN_SWASTA" | "INSTANSI_HUKUM" | "MASYARAKAT";
+  role: "ADMIN" | "USER";
   wilayahScope?: string;
   instansiId?: string;
 };
@@ -31,17 +32,19 @@ async function main() {
 
   const users: SeedUser[] = [
     { email: "admin1@example.com", nama: "Admin Utama", role: "ADMIN" },
-    { email: "aparat2@example.com", nama: "Bripka Dwi", role: "APARAT", wilayahScope: "Jakarta Selatan", instansiId: instansi.id },
-    { email: "keamanan1@example.com", nama: "Satpam Rian", role: "KEAMANAN_SWASTA", wilayahScope: "Jakarta Selatan" },
-    { email: "instansi1@example.com", nama: "Kompol Sari", role: "INSTANSI_HUKUM", wilayahScope: "Jakarta Selatan", instansiId: instansi.id },
-    { email: "masyarakat1@example.com", nama: "Budi Santoso", role: "MASYARAKAT" },
+    { email: "admin2@example.com", nama: "Admin Dua", role: "ADMIN", instansiId: instansi.id },
+    { email: "user1@example.com", nama: "Budi Santoso", role: "USER" },
   ];
 
   const passwordHash = await bcrypt.hash(PASSWORD, 12);
   const results: { email: string; role: string; twoFactorSecret?: string }[] = [];
 
   for (const u of users) {
-    const twoFactorSecret = ROLES_REQUIRING_2FA.includes(u.role) ? authenticator.generateSecret() : undefined;
+    // Seed ulang tidak menimpa secret 2FA yang sudah ada (authenticator yang sudah ter-scan tetap valid).
+    const existing = await prisma.user.findUnique({ where: { email: u.email }, select: { twoFactorSecret: true } });
+    const twoFactorSecret = ROLES_REQUIRING_2FA.includes(u.role)
+      ? existing?.twoFactorSecret ?? authenticator.generateSecret()
+      : undefined;
 
     await prisma.user.upsert({
       where: { email: u.email },

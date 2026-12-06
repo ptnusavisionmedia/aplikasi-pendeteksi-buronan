@@ -15,10 +15,8 @@ export const notificationWorker = new Worker<NotificationJobData>(
     });
     if (!event) return;
 
-    const wilayah = event.cctvFeed?.wilayah;
-    const recipients = await prisma.user.findMany({
-      where: wilayah ? { wilayahScope: wilayah } : undefined,
-    });
+    // PRD v3: scope wilayah dihapus — setiap ADMIN menerima notifikasi kecocokan dari semua kamera.
+    const recipients = await prisma.user.findMany({ where: { role: "ADMIN" } });
 
     const title = `Deteksi Kecocokan: ${event.buronan?.nama ?? "DPO"}`;
     const body = `${Math.round(event.confidenceScore * 100)}% kecocokan di ${event.cctvFeed?.lokasi ?? "lokasi tidak diketahui"}`;
@@ -47,7 +45,10 @@ export const notificationWorker = new Worker<NotificationJobData>(
       });
     }
   },
-  { connection }
+  // drainDelay/stalledInterval dilonggarkan supaya worker yang sedang idle tidak menghabiskan
+  // kuota perintah Redis terkelola (Upstash free tier dihitung per perintah). Job baru tetap
+  // langsung diambil; ini hanya mengatur seberapa sering worker idle "bertanya ulang".
+  { connection, drainDelay: 30, stalledInterval: 120_000 }
 );
 
 notificationWorker.on("failed", (job, err) => {

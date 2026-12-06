@@ -26,7 +26,7 @@ const STATUS_LABEL: Record<BuronanStatus, string> = {
 
 export default function BuronanListPage() {
   const user = useAuthStore((s) => s.user);
-  const canManage = user?.role === "ADMIN" || user?.role === "INSTANSI_HUKUM";
+  const canManage = user?.role === "ADMIN";
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");

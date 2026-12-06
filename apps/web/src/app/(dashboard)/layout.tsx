@@ -28,7 +28,6 @@ interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  roles?: Role[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -37,10 +36,10 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/cctv", label: "CCTV", icon: Camera },
   { href: "/deteksi", label: "Deteksi", icon: ScanFace },
   { href: "/notifikasi", label: "Notifikasi", icon: Bell },
-  { href: "/eskalasi", label: "Eskalasi", icon: Siren, roles: ["ADMIN", "APARAT", "KEAMANAN_SWASTA"] },
-  { href: "/laporan", label: "Laporan Masyarakat", icon: Flag, roles: ["ADMIN", "APARAT", "KEAMANAN_SWASTA"] },
-  { href: "/berita-acara", label: "Berita Acara", icon: Newspaper, roles: ["ADMIN", "APARAT", "KEAMANAN_SWASTA"] },
-  { href: "/pengguna", label: "Pengguna", icon: Users, roles: ["ADMIN"] },
+  { href: "/eskalasi", label: "Eskalasi", icon: Siren },
+  { href: "/laporan", label: "Laporan Masyarakat", icon: Flag },
+  { href: "/berita-acara", label: "Berita Acara", icon: Newspaper },
+  { href: "/pengguna", label: "Pengguna", icon: Users },
   { href: "/pengaturan", label: "Pengaturan", icon: Settings2 },
 ];
 
@@ -53,7 +52,7 @@ function SidebarContent({
 }: {
   visibleNav: NavItem[];
   pathname: string;
-  user: { nama: string; wilayahScope: string | null; role: Role };
+  user: { nama: string; role: Role };
   onNavigate?: () => void;
   onLogout: () => void;
 }) {
@@ -85,7 +84,7 @@ function SidebarContent({
       </nav>
       <div className="mt-auto pt-5 border-t border-line text-[12px] text-muted">
         <div className="font-semibold text-ink">{user.nama}</div>
-        <div>{user.wilayahScope ?? user.role}</div>
+        <div>{user.role === "ADMIN" ? "Admin" : "User"}</div>
         <button onClick={onLogout} className="mt-3 flex items-center gap-1.5 text-coral font-semibold hover:underline">
           <LogOut className="w-3.5 h-3.5" /> Keluar
         </button>
@@ -105,16 +104,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [hydrate]);
 
   useEffect(() => {
-    if (hydrated && (!token || !user)) router.replace("/login");
-  }, [hydrated, token, user, router]);
+    if (!hydrated) return;
+    if (!token || !user) router.replace("/login");
+    else if (user.role !== "ADMIN") {
+      logout();
+      router.replace("/login");
+    }
+  }, [hydrated, token, user, router, logout]);
 
   useEffect(() => {
     setMobileNavOpen(false);
   }, [pathname]);
 
-  if (!hydrated || !token || !user) return null;
+  if (!hydrated || !token || !user || user.role !== "ADMIN") return null;
 
-  const visibleNav = NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(user.role));
+  const visibleNav = NAV_ITEMS;
   const initials = user.nama
     .split(" ")
     .map((p) => p[0])

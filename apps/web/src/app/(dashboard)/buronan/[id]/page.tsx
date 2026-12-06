@@ -21,7 +21,7 @@ export default function BuronanDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const canManage = user?.role === "ADMIN" || user?.role === "INSTANSI_HUKUM";
+  const canManage = user?.role === "ADMIN";
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);

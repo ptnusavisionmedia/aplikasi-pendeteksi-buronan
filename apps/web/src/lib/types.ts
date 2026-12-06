@@ -6,7 +6,7 @@ export interface PaginatedResult<T> {
   totalPages: number;
 }
 
-export type Role = "ADMIN" | "APARAT" | "KEAMANAN_SWASTA" | "INSTANSI_HUKUM" | "MASYARAKAT";
+export type Role = "ADMIN" | "USER";
 
 export type BuronanStatus = "DPO_AKTIF" | "TERTANGKAP" | "DICABUT";
 

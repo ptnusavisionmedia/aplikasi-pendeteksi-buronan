@@ -7,6 +7,24 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 
 ## [Unreleased]
 
+### Added (PRD v3 — 2026-12-06)
+- **Dual-mode instalasi lokal/cloud dari source code yang sama.** `STORAGE_DRIVER=minio|supabase` dan
+  `AUTH_PROVIDER=local|supabase` di `apps/api`; `QDRANT_API_KEY` + `STORAGE_DRIVER` di
+  `services/detection-engine`; `DIRECT_URL` di Prisma. Lihat
+  `vault/07-Guides/Panduan Instalasi (Lokal dan Cloud).md`.
+- **Supabase Auth** (`apps/api/src/services/supabase-auth.ts`): verifikasi password + TOTP, impor hash
+  bcrypt lama, lazy migration saat login. API tetap menerbitkan JWT sendiri (kontrak tidak berubah).
+- **Setup 2FA dengan QR di web** (`login/verify-otp`), dependency baru `qrcode`.
+- **Script migrasi data** `scripts/migrate-to-cloud/` (Postgres, pangkas riwayat, Qdrant, storage + remap URL, user → Supabase Auth).
+
+### Changed (BREAKING)
+- **Role disederhanakan jadi `ADMIN`/`USER`** (migration `20261206000000_role_admin_user`); scope wilayah
+  dihapus dari otorisasi; 2FA wajib untuk semua Admin; dashboard web khusus Admin.
+- `POST /auth/login` untuk Admin kini menyertakan `requiresOtpSetup` dan `otpSetup` (aditif).
+
+### Security
+- Mobile: `LogInterceptor` hanya aktif di debug dan tidak lagi mencatat body/header (sebelumnya bisa membocorkan password/token).
+
 Scope: `apps/mobile` (Flutter, build number ke `1.0.0+3`), `apps/web` (`0.3.0` → `0.4.0`), `apps/api`
 (`0.4.0` → `0.5.0`), root `0.4.0` → `0.5.0`.
 

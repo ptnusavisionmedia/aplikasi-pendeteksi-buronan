@@ -5,14 +5,16 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Mode cloud (Supabase): DATABASE_URL = pooler (6543, pgbouncer), DIRECT_URL = koneksi langsung
+  // untuk `prisma migrate`. Mode lokal: isi DIRECT_URL sama dengan DATABASE_URL.
+  directUrl = env("DIRECT_URL")
 }
 
+// PRD v3: ADMIN = akses web dashboard, USER = akses mobile. Role lama (APARAT, KEAMANAN_SWASTA,
+// INSTANSI_HUKUM -> ADMIN; MASYARAKAT -> USER) dipetakan di migration 20261206000000_role_admin_user.
 enum Role {
   ADMIN
-  APARAT
-  KEAMANAN_SWASTA
-  INSTANSI_HUKUM
-  MASYARAKAT
+  USER
 }
 
 enum BuronanStatus {
@@ -111,9 +113,11 @@ model User {
   passwordHash     String
   nama             String
   role             Role
+  // instansiId/wilayahScope: sisa model 5-role, dibiarkan untuk histori — bukan dasar otorisasi lagi.
   instansiId       String?
   wilayahScope     String?
   twoFactorSecret  String?
+  supabaseUserId   String?  @unique
   isVerified       Boolean  @default(false)
   createdAt        DateTime @default(now())
 

@@ -70,7 +70,7 @@ const createFeedSchema = z.object({
 cctvRouter.post(
   "/",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = createFeedSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -101,9 +101,8 @@ cctvRouter.post(
 );
 
 cctvRouter.get("/", requireAuth, async (req, res) => {
-  const scope = req.user!.role === "ADMIN" ? undefined : req.user!.wilayahScope ?? undefined;
+  // PRD v3: scope wilayah dihapus — semua akun melihat seluruh feed.
   const feeds = await prisma.cCTVFeed.findMany({
-    where: scope ? { wilayah: scope } : undefined,
     orderBy: { createdAt: "desc" },
   });
   res.json(feeds);
@@ -125,7 +124,7 @@ const updateFeedSchema = z.object({
 cctvRouter.patch(
   "/:id",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = updateFeedSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -158,7 +157,7 @@ cctvRouter.patch(
 cctvRouter.delete(
   "/:id",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const feed = await prisma.cCTVFeed.findUnique({ where: { id: req.params.id } });
     if (!feed) return res.status(404).json({ error: "CCTV feed tidak ditemukan" });
@@ -284,7 +283,7 @@ async function requirePtzFeed(id: string, res: import("express").Response) {
 cctvRouter.post(
   "/:id/ptz/move",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = ptzMoveSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -307,7 +306,7 @@ cctvRouter.post(
 cctvRouter.post(
   "/:id/ptz/stop",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const feed = await requirePtzFeed(req.params.id, res);
     if (!feed) return;
@@ -327,7 +326,7 @@ cctvRouter.post(
 cctvRouter.post(
   "/:id/ptz/snapshot",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const feed = await requirePtzFeed(req.params.id, res);
     if (!feed) return;

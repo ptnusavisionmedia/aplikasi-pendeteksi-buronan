@@ -12,12 +12,11 @@ import { parsePagination, paginatedResult } from "../lib/pagination";
 export const beritaAcaraRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-const OFFICER_ROLES = ["ADMIN", "APARAT", "KEAMANAN_SWASTA"] as const;
 
-// A staff user (any authenticated non-MASYARAKAT role) also sees DRAFT/ARSIP items in the list
-// and detail — req.user is only populated when a token was sent, via optionalAuth upstream.
+// An ADMIN also sees DRAFT/ARSIP items in the list and detail — req.user is only populated when
+// a token was sent, via optionalAuth upstream.
 function canSeeUnpublished(role?: string) {
-  return !!role && role !== "MASYARAKAT";
+  return role === "ADMIN";
 }
 
 const listQuerySchema = z.object({
@@ -78,7 +77,7 @@ beritaAcaraRouter.get("/:id", optionalAuth, async (req, res) => {
 beritaAcaraRouter.post(
   "/media",
   requireAuth,
-  requireRole(...OFFICER_ROLES),
+  requireRole("ADMIN"),
   upload.single("file"),
   async (req, res) => {
     if (!req.file) return res.status(400).json({ error: "File gambar wajib diisi" });
@@ -97,7 +96,7 @@ const createSchema = z.object({
 beritaAcaraRouter.post(
   "/",
   requireAuth,
-  requireRole(...OFFICER_ROLES),
+  requireRole("ADMIN"),
   upload.single("foto"),
   async (req, res) => {
     const parsed = createSchema.safeParse(req.body);
@@ -149,7 +148,7 @@ const updateSchema = z.object({
 beritaAcaraRouter.patch(
   "/:id",
   requireAuth,
-  requireRole(...OFFICER_ROLES),
+  requireRole("ADMIN"),
   upload.single("foto"),
   async (req, res) => {
     const parsed = updateSchema.safeParse(req.body);

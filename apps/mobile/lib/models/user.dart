@@ -24,7 +24,11 @@ class AppUser {
         instansiId: json['instansiId'] as String?,
       );
 
-  bool get canEscalate => role == 'ADMIN' || role == 'APARAT' || role == 'KEAMANAN_SWASTA';
+  bool get isAdmin => role == 'ADMIN';
+
+  bool get canEscalate => isAdmin;
+
+  String get roleLabel => isAdmin ? 'Admin' : 'Pengguna';
 
   /// 1-2 huruf inisial dari `nama` untuk avatar — `nama` kosong/spasi saja (data tidak
   /// konsisten) tidak boleh membuat UI crash (kata kosong dari split tidak punya karakter ke-0).

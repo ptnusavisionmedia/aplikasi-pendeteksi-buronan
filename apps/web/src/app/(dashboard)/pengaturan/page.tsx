@@ -129,7 +129,7 @@ export default function PengaturanPage() {
 
           {!isAdmin && (
             <p className="text-[12px] text-muted bg-canvas rounded-lg px-3 py-2">
-              Hanya akun ADMIN yang dapat mengubah pengaturan ini — Anda bisa melihatnya, tapi tidak menyimpan perubahan.
+              Hanya akun Admin yang dapat mengubah pengaturan ini — Anda bisa melihatnya, tapi tidak menyimpan perubahan.
             </p>
           )}
 

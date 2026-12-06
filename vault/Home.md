@@ -18,6 +18,7 @@ Platform deteksi wajah berbasis AI yang menghubungkan jaringan CCTV publik/swast
 ### Produk
 - [[01-Product/PRD|PRD]] — Product Requirement Document v1 (status: **selesai, 6/6 bagian**, sudah terimplementasi penuh)
 - [[01-Product/PRD-v2|PRD v2]] — lanjutan v1 (status: **draft**). Fokus: anti-salah-identifikasi (verifikasi berlapis sebelum eskalasi, anti-spoofing, kanal sanggahan) + mode simulasi webcam untuk development
+- [[01-Product/PRD-v3|PRD v3]] — lanjutan v1/v2 (status: **selesai dieksekusi 2026-12-06**). Data pindah ke managed services gratis (Supabase Postgres+Auth+Storage, Upstash Redis, Qdrant Cloud) dengan compute tetap lokal; role disederhanakan jadi Admin (web) / User (mobile). Mode lokal tetap didukung dari source code yang sama — lihat [[03-Decisions/2026-12-06 - Eksekusi PRD v3 Dual-Mode Lokal dan Cloud|Decision Record eksekusi]] dan [[06-Tasks/Tasks-v3-Migrasi|Tasks v3]].
 - [[Persona - Bripka Andika]]
 - [[Persona - Pak Herman]]
 
@@ -33,6 +34,7 @@ Platform deteksi wajah berbasis AI yang menghubungkan jaringan CCTV publik/swast
 - `04-Research/` — Catatan riset (regulasi DPO/UU PDP, vendor face-recognition, kompetitor, dll). Gunakan template [[Research Note]].
 
 ### Panduan
+- [[07-Guides/Panduan Instalasi (Lokal dan Cloud)|Panduan Instalasi — Opsi Lokal & Opsi Cloud]] — **mulai dari sini**: dua cara memasang aplikasi (Docker lokal vs Supabase/Upstash/Qdrant Cloud), migrasi data, cara berpindah mode
 - [[07-Guides/Panduan Setup Development|Panduan Setup Development]] — cara menjalankan seluruh stack di lokal (infra, env, migrasi, troubleshooting)
 - [[07-Guides/Panduan Install Flutter|Panduan Install Flutter]] — cara install Flutter SDK di Windows
 - [[07-Guides/Cara Kerja Aplikasi|Cara Kerja Aplikasi]] — alur end-to-end tiap fitur, dipetakan ke file kode asli
@@ -60,6 +62,7 @@ Platform deteksi wajah berbasis AI yang menghubungkan jaringan CCTV publik/swast
 - [x] **2026-11-01 (lanjutan lagi #2)** — [[03-Decisions/2026-11-01 - Auto-Reconnect Live Stream dan Ambang Simpan Deteksi 70 Persen|Auto-Reconnect Live Stream & Ambang Simpan Deteksi 70%]]: perbaiki bug `setLooping(true)` di live stream mobile (penyebab stream terlihat "ketinggalan") + stall-watchdog; tambah auto-reconnect dengan backoff (dan tombol Coba Lagi) di WHEP/HLS Mode Fokus web & kartu live `/cctv`; webhook deteksi sekarang tidak menyimpan hasil di bawah ambang kecocokan 70% sama sekali, supaya daftar Deteksi tidak dibanjiri "Kemiripan Rendah".
 - [x] **2026-11-01 (lanjutan lagi #3)** — [[03-Decisions/2026-11-01 - Perbaikan Sesi Mobile Tidak Terpulihkan Setelah Restart|Perbaikan Sesi Mobile Tidak Terpulihkan Setelah Restart]]: bug ditemukan — `AuthNotifier._restore()` tidak pernah mengisi ulang `user` setelah app restart, jadi menekan Profil selalu lempar ke login walau token masih valid ("terasa logout"). Diperbaiki dengan memanggil `GET /auth/me`, diverifikasi langsung di `flutter run -d web-server`.
 - [x] **2026-11-06** — [[03-Decisions/2026-11-06 - Perbaikan 4 Bug Mobile (Login OTP, Crash Inisial, Galeri Foto, Reconnect Live)|Perbaikan 4 Bug Mobile]] (audit kode, bukan laporan spesifik): login APARAT/INSTANSI_HUKUM (wajib 2FA) selalu gagal — `GET /auth/me` sesudah verifikasi OTP tidak membawa token; crash total Home/Profil kalau `nama` user kosong/spasi (`RangeError` dari `''[0]`); form Lapor tidak ada opsi galeri meski teksnya bilang ada; UI live stream diam (tanpa indikator loading) saat auto-reconnect. `flutter analyze` bersih setelah perbaikan.
+- [x] **2026-12-06** — [[01-Product/PRD-v3|PRD v3]] dieksekusi (T-51–T-62): dual-mode lokal/cloud lewat env, Supabase Auth + Storage, Upstash, Qdrant Cloud, role ADMIN/USER, 2FA wajib semua Admin dengan setup QR di web. Data lokal dimigrasi dan `.env` aktif sekarang mode cloud (konfigurasi lokal di `.env.local`). Lihat [[07-Guides/Panduan Instalasi (Lokal dan Cloud)|Panduan Instalasi]].
 
 ## 🧠 Catatan untuk Claude
 Saat membantu proyek ini di sesi berikutnya, baca dulu `vault/Home.md` lalu [[PRD]] dan catatan di `03-Decisions/` sebelum mengusulkan sesuatu — supaya keputusan yang sudah diambil tidak diulang/dibantah tanpa alasan baru.

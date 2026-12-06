@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/auth_provider.dart';
 
@@ -11,8 +12,6 @@ const String apiBaseUrl = String.fromEnvironment(
 
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(baseUrl: apiBaseUrl, connectTimeout: const Duration(seconds: 15)));
-
-  dio.interceptors.add(LogInterceptor(requestBody: true, responseBody: true, error: true));
 
   dio.interceptors.add(InterceptorsWrapper(
     onRequest: (options, handler) {
@@ -29,6 +28,18 @@ final dioProvider = Provider<Dio>((ref) {
       handler.next(error);
     },
   ));
+
+  // Debug only, and never bodies/headers: those carry passwords, OTP codes and bearer tokens.
+  if (kDebugMode) {
+    dio.interceptors.add(LogInterceptor(
+      request: true,
+      requestHeader: false,
+      requestBody: false,
+      responseHeader: false,
+      responseBody: false,
+      error: true,
+    ));
+  }
 
   return dio;
 });

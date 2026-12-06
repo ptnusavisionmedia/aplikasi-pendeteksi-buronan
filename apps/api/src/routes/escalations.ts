@@ -8,12 +8,10 @@ import { parsePagination, paginatedResult } from "../lib/pagination";
 
 export const escalationsRouter = Router();
 
-/** Same role-based row visibility as GET / below, factored out so /stats and the list endpoint
- * can never drift apart on who gets to see which escalations. */
+/** Row visibility shared by GET /, /stats: every ADMIN sees every escalation (PRD v3 — no more
+ * instansi/wilayah scoping); a non-admin only ever sees ones they created themselves. */
 function visibilityWhere(user: Express.Request["user"]) {
-  return user!.role === "ADMIN"
-    ? undefined
-    : { OR: [{ dibuatOlehId: user!.id }, { instansiTujuanId: user!.instansiId ?? "" }] };
+  return user!.role === "ADMIN" ? undefined : { dibuatOlehId: user!.id };
 }
 
 const createEscalationSchema = z.object({
@@ -25,7 +23,7 @@ const createEscalationSchema = z.object({
 escalationsRouter.post(
   "/",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = createEscalationSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -120,10 +118,7 @@ escalationsRouter.get("/:id", requireAuth, async (req, res) => {
   });
   if (!escalation) return res.status(404).json({ error: "Eskalasi tidak ditemukan" });
 
-  const canView =
-    req.user!.role === "ADMIN" ||
-    escalation.dibuatOlehId === req.user!.id ||
-    escalation.instansiTujuanId === req.user!.instansiId;
+  const canView = req.user!.role === "ADMIN" || escalation.dibuatOlehId === req.user!.id;
   if (!canView) return res.status(403).json({ error: "Tidak punya akses ke eskalasi ini" });
 
   res.json(escalation);
@@ -152,7 +147,7 @@ escalationsRouter.delete("/:id", requireAuth, requireRole("ADMIN"), async (req, 
   res.status(204).end();
 });
 
-escalationsRouter.patch("/:id", requireAuth, requireRole("ADMIN", "APARAT"), async (req, res) => {
+escalationsRouter.patch("/:id", requireAuth, requireRole("ADMIN"), async (req, res) => {
   const parsed = updateEscalationSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 

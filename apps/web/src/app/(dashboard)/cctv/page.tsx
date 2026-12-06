@@ -119,7 +119,7 @@ interface FeedCheckResult {
  * Riwayat & pemeriksaan deteksi ada di halaman terpisah "/deteksi". */
 export default function CctvPage() {
   const user = useAuthStore((s) => s.user);
-  const canManage = user?.role === "ADMIN" || user?.role === "APARAT" || user?.role === "KEAMANAN_SWASTA";
+  const canManage = user?.role === "ADMIN";
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [editingFeed, setEditingFeed] = useState<CctvFeed | null>(null);

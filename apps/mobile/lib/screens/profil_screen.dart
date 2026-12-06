@@ -51,7 +51,7 @@ class ProfilScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             Text(user.nama, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            Text(user.role, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+            Text(user.roleLabel, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
             const SizedBox(height: 20),
             Row(
               children: [

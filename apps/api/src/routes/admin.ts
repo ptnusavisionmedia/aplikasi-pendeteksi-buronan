@@ -19,7 +19,7 @@ const SAFE_USER_FIELDS = {
   createdAt: true,
 } as const;
 
-const ROLE_VALUES = ["ADMIN", "APARAT", "KEAMANAN_SWASTA", "INSTANSI_HUKUM", "MASYARAKAT"] as const;
+const ROLE_VALUES = ["ADMIN", "USER"] as const;
 const roleQuerySchema = z.enum(ROLE_VALUES).optional();
 
 adminRouter.get("/users", requireAuth, requireRole("ADMIN"), async (req, res) => {
@@ -56,8 +56,7 @@ adminRouter.get("/users", requireAuth, requireRole("ADMIN"), async (req, res) =>
 });
 
 const updateRoleSchema = z.object({
-  role: z.enum(["ADMIN", "APARAT", "KEAMANAN_SWASTA", "INSTANSI_HUKUM", "MASYARAKAT"]),
-  wilayahScope: z.string().optional(),
+  role: z.enum(ROLE_VALUES),
   isVerified: z.boolean().optional(),
 });
 

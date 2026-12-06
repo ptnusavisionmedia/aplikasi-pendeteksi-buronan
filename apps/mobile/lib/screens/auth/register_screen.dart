@@ -5,10 +5,9 @@ import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../widgets/back_button.dart';
 
-/// Public self-registration is Masyarakat-only — the mobile app is a
-/// read-only monitoring tool for the public. Staff/admin accounts (Aparat,
-/// Keamanan Swasta, Instansi Hukum, Admin) are provisioned directly by the
-/// operator, not self-registered here. See apps/api/prisma/seed.ts & ACCOUNT.md.
+/// Public self-registration always creates a USER account — the mobile app is a
+/// read-only monitoring tool for the public. Admin accounts are provisioned
+/// directly by the operator, not self-registered here. See apps/api/prisma/seed.ts.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 

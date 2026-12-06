@@ -24,8 +24,6 @@ searchRouter.get("/", requireAuth, async (req, res) => {
   const q = (req.query.q as string | undefined)?.trim();
   if (!q || q.length < 2) return res.json({ results: [] });
 
-  const wilayahScope = req.user!.role === "ADMIN" ? undefined : req.user!.wilayahScope ?? undefined;
-
   const [buronan, cctvFeeds, detections] = await Promise.all([
     prisma.buronan.findMany({
       where: {
@@ -36,7 +34,6 @@ searchRouter.get("/", requireAuth, async (req, res) => {
     }),
     prisma.cCTVFeed.findMany({
       where: {
-        ...(wilayahScope ? { wilayah: wilayahScope } : {}),
         OR: [{ nama: { contains: q, mode: "insensitive" } }, { lokasi: { contains: q, mode: "insensitive" } }],
       },
       take: RESULTS_PER_CATEGORY,

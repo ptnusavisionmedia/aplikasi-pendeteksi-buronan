@@ -27,10 +27,19 @@ export default function LoginPage() {
       if (data.requiresOtp) {
         sessionStorage.setItem("pendingToken", data.pendingToken);
         sessionStorage.setItem("pendingRememberMe", String(rememberMe));
+        if (data.requiresOtpSetup && data.otpSetup) {
+          sessionStorage.setItem("pendingOtpSetup", JSON.stringify(data.otpSetup));
+        } else {
+          sessionStorage.removeItem("pendingOtpSetup");
+        }
         router.push("/login/verify-otp");
         return;
       }
       const me = await apiClient.get("/auth/me", { headers: { Authorization: `Bearer ${data.token}` } });
+      if (me.data.role !== "ADMIN") {
+        setError("Akun User hanya bisa dipakai di aplikasi mobile. Dashboard web khusus Admin.");
+        return;
+      }
       setSession(data.token, me.data, rememberMe);
       router.push("/dashboard");
     } catch (err) {
@@ -85,7 +94,7 @@ export default function LoginPage() {
         {loading ? "Memproses..." : "Masuk"}
       </PrimaryButton>
       <p className="text-[12.5px] text-muted text-center">
-        Dashboard ini khusus petugas berwenang. Akun dibuat oleh operator — hubungi admin jika belum punya akun.
+        Dashboard ini khusus Admin. Akun dibuat oleh operator — hubungi admin jika belum punya akun.
       </p>
     </form>
   );

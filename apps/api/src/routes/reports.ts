@@ -80,7 +80,7 @@ const listReportsQuerySchema = z.object({
   limit: z.string().optional(),
 });
 
-reportsRouter.get("/", requireAuth, requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"), async (req, res) => {
+reportsRouter.get("/", requireAuth, requireRole("ADMIN"), async (req, res) => {
   const parsed = listReportsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
   const status = parsed.data.status ?? "MENUNGGU_VERIFIKASI";
@@ -114,7 +114,7 @@ reportsRouter.get("/", requireAuth, requireRole("ADMIN", "APARAT", "KEAMANAN_SWA
 reportsRouter.get(
   "/detail/:id",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const report = await prisma.report.findUnique({
       where: { id: req.params.id },
@@ -154,7 +154,7 @@ const verifyReportSchema = z.object({
 reportsRouter.patch(
   "/:id/verify",
   requireAuth,
-  requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = verifyReportSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });

@@ -23,3 +23,4 @@ infra/*.local.yml
 
 # Local-only data — foto wajah/identitas asli, jangan pernah di-push (repo publik)
 /buronan/
+backups/

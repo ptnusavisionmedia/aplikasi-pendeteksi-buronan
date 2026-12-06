@@ -32,7 +32,7 @@ const EMPTY_FORM = { judul: "", ringkasan: "", isi: "", status: "DRAFT" as Berit
  * app begitu statusnya TERBIT. DRAFT & ARSIP hanya terlihat di sini (dan lewat API untuk staf). */
 export default function BeritaAcaraPage() {
   const user = useAuthStore((s) => s.user);
-  const canManage = user?.role === "ADMIN" || user?.role === "APARAT" || user?.role === "KEAMANAN_SWASTA";
+  const canManage = user?.role === "ADMIN";
   const canDelete = user?.role === "ADMIN";
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);

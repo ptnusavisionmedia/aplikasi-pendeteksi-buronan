@@ -25,7 +25,6 @@ async function getConfidenceThreshold(): Promise<number> {
   return settings.detectionMatchThreshold;
 }
 
-const OFFICER_ROLES = ["ADMIN", "APARAT", "KEAMANAN_SWASTA"] as const;
 
 const uploadCheckRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -198,7 +197,7 @@ detectionsRouter.post("/webhook", async (req, res) => {
 });
 
 /** FR-19: officer confirms a pending match, unblocking FR-14 Escalation. */
-detectionsRouter.patch("/:id/confirm", requireAuth, requireRole(...OFFICER_ROLES), async (req, res) => {
+detectionsRouter.patch("/:id/confirm", requireAuth, requireRole("ADMIN"), async (req, res) => {
   const event = await prisma.detectionEvent.findUnique({ where: { id: req.params.id } });
   if (!event) return res.status(404).json({ error: "Detection event tidak ditemukan" });
   if (event.status === "CONFIRMED_BY_OFFICER" || event.status === "REJECTED_FALSE_POSITIVE") {
@@ -225,7 +224,7 @@ const rejectDetectionSchema = z.object({
 });
 
 /** FR-19/FR-22: officer marks a match as a false positive; feeds the per-camera accuracy metric. */
-detectionsRouter.patch("/:id/reject", requireAuth, requireRole(...OFFICER_ROLES), async (req, res) => {
+detectionsRouter.patch("/:id/reject", requireAuth, requireRole("ADMIN"), async (req, res) => {
   const parsed = rejectDetectionSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 

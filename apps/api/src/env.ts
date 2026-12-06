@@ -36,6 +36,15 @@ export const env = {
     // alongside the first — the second session ends up fed stale/corrupted frames).
     rtspUrl: process.env.MEDIAMTX_RTSP_URL ?? "rtsp://localhost:8554",
   },
+  // PRD v3: setiap provider bisa dipilih lewat env, supaya instalasi lokal (Docker Compose)
+  // dan instalasi cloud (Supabase/Upstash/Qdrant Cloud) memakai source code yang sama.
+  storageDriver: (process.env.STORAGE_DRIVER ?? "minio") as "minio" | "supabase",
+  authProvider: (process.env.AUTH_PROVIDER ?? "local") as "local" | "supabase",
+  supabase: {
+    url: (process.env.SUPABASE_URL ?? "").replace(/\/$/, ""),
+    secretKey: process.env.SUPABASE_SECRET_KEY ?? "",
+    storageBucket: process.env.SUPABASE_STORAGE_BUCKET ?? "evidence",
+  },
   minio: {
     endpoint: process.env.MINIO_ENDPOINT ?? "localhost",
     port: Number(process.env.MINIO_PORT ?? 9000),

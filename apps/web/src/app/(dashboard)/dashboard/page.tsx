@@ -45,7 +45,6 @@ export default function DashboardPage() {
 
   const { data: reports } = useQuery({
     queryKey: ["reports", "dashboard"],
-    enabled: user?.role !== "MASYARAKAT",
     queryFn: async () => (await apiClient.get<PaginatedResult<unknown>>("/reports", { params: { limit: 1 } })).data,
   });
 
@@ -66,7 +65,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight">Ringkasan Hari Ini</h1>
           <p className="text-muted text-[13px] mt-1">
-            {user?.wilayahScope ? `Wilayah ${user.wilayahScope}` : "Seluruh wilayah"} &middot; data langsung dari server
+            Seluruh wilayah &middot; data langsung dari server
           </p>
         </div>
         <Link
@@ -239,7 +238,7 @@ export default function DashboardPage() {
         <div className="bento-cell lg:col-span-2 lg:row-span-2 min-h-[160px] lg:min-h-0 flex flex-col">
           <div className="flex items-center justify-between mb-2">
             <span className="font-bold text-[14px]">Distribusi Status Deteksi</span>
-            <Badge tone="primary">{user?.role}</Badge>
+            <Badge tone="primary">{user?.role === "ADMIN" ? "Admin" : "User"}</Badge>
           </div>
           <div className="flex-1 flex items-center">
             <DetectionStatusChart statusBreakdown={stats?.statusBreakdown} />

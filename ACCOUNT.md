@@ -5,34 +5,31 @@ Semua akun sudah `isVerified: true` (langsung bisa login, tidak perlu approval a
 
 Password sama untuk semua akun: **`TestPassword123!`**
 
-| Email | Role | Nama | Wilayah/Instansi | 2FA |
-|---|---|---|---|---|
-| admin1@example.com | ADMIN | Admin Utama | - | Tidak |
-| aparat1@example.com | APARAT | (akun lama, sudah ada sebelumnya) | - | Ya |
-| aparat2@example.com | APARAT | Bripka Dwi | Jakarta Selatan / Polres Demo | Ya |
-| keamanan1@example.com | KEAMANAN_SWASTA | Satpam Rian | Jakarta Selatan | Tidak |
-| instansi1@example.com | INSTANSI_HUKUM | Kompol Sari | Jakarta Selatan / Polres Demo | Ya |
-| masyarakat1@example.com | MASYARAKAT | Budi Santoso | - | Tidak |
+| Email | Role | Nama | 2FA |
+|---|---|---|---|
+| admin1@example.com | ADMIN | Admin Utama | Ya |
+| admin2@example.com | ADMIN | Admin Dua | Ya |
+| user1@example.com | USER | Budi Santoso | Tidak |
 
-## Catatan 2FA (role APARAT & INSTANSI_HUKUM)
+> PRD v3: role disederhanakan jadi 2 — **ADMIN** (web dashboard) dan **USER** (mobile). Akun lama
+> (`aparat*`, `keamanan1`, `instansi1` → ADMIN; `masyarakat1` → USER) dipetakan otomatis oleh
+> migration `20261206000000_role_admin_user` dan tetap bisa dipakai login.
 
-Role `APARAT` dan `INSTANSI_HUKUM` wajib OTP (TOTP) saat login (lihat `apps/api/src/services/auth.ts`).
-Secret TOTP untuk akun seed di atas:
+## Catatan 2FA (semua ADMIN)
 
-| Email | TOTP Secret (base32) |
-|---|---|
-| aparat2@example.com | `GM6UAM2ZJFOAOUSH` |
-| instansi1@example.com | `EYSAEA3QPNZTQDKJ` |
+Semua akun `ADMIN` wajib OTP (TOTP) saat login (lihat `apps/api/src/services/auth.ts`). Secret TOTP
+akun seed dicetak ke terminal saat `npx tsx prisma/seed.ts` dijalankan (seed ulang tidak mengganti
+secret yang sudah ada).
 
-Cara pakai:
-- **Lewat aplikasi authenticator** (Google Authenticator / Authy / dsb): tambah akun manual, masukkan secret di atas (tipe "Time based").
-- **Atau generate kode OTP langsung dari terminal** (tanpa app authenticator), jalankan dari `apps/api`:
+- Admin yang **belum punya secret** (mis. akun lama yang dulu tidak wajib 2FA): `POST /auth/login`
+  mengembalikan `requiresOtpSetup: true` beserta `otpSetup.secret` / `otpSetup.otpauthUrl` — masukkan
+  ke aplikasi authenticator, lalu kirim kode pertama ke `POST /auth/login/verify-otp` seperti biasa.
+- Generate kode OTP dari terminal (tanpa app authenticator), jalankan dari `apps/api`:
   ```bash
-  npx tsx -e "import { authenticator } from 'otplib'; console.log(authenticator.generate('GM6UAM2ZJFOAOUSH'))"
+  npx tsx -e "import { authenticator } from 'otplib'; console.log(authenticator.generate('<SECRET>'))"
   ```
-  Ganti secret sesuai akun yang ingin dipakai. Kode berlaku ~30 detik.
 
-Role `ADMIN`, `KEAMANAN_SWASTA`, dan `MASYARAKAT` tidak perlu OTP — langsung dapat token setelah `/auth/login`.
+Role `USER` tidak perlu OTP — langsung dapat token setelah `/auth/login`.
 
 ## Membuat ulang / menambah akun
 

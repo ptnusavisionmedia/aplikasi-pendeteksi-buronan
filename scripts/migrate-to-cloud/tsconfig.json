@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": { "*": ["../../apps/api/node_modules/*", "../../apps/api/node_modules/@types/*"] },
+    "typeRoots": ["../../apps/api/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["*.ts"]
+}

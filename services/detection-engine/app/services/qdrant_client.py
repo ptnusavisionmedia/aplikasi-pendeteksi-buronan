@@ -3,7 +3,7 @@ from qdrant_client.http.models import Distance, PointStruct, VectorParams
 
 from app.config import settings
 
-client = QdrantClient(url=settings.qdrant_url)
+client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None)
 
 
 def ensure_collection() -> None:

@@ -12,18 +12,12 @@ import type { PaginatedResult, Role, User } from "@/lib/types";
 const ROLE_FILTERS: { value: Role | "ALL"; label: string }[] = [
   { value: "ALL", label: "Semua Role" },
   { value: "ADMIN", label: "Admin" },
-  { value: "APARAT", label: "Aparat" },
-  { value: "KEAMANAN_SWASTA", label: "Keamanan Swasta" },
-  { value: "INSTANSI_HUKUM", label: "Instansi Hukum" },
-  { value: "MASYARAKAT", label: "Masyarakat" },
+  { value: "USER", label: "User (mobile)" },
 ];
 
-const ROLE_BADGE_TONE: Record<Role, "primary" | "coral" | "amber" | "muted"> = {
+const ROLE_BADGE_TONE: Record<Role, "coral" | "muted"> = {
   ADMIN: "coral",
-  APARAT: "primary",
-  KEAMANAN_SWASTA: "primary",
-  INSTANSI_HUKUM: "amber",
-  MASYARAKAT: "muted",
+  USER: "muted",
 };
 
 export default function PenggunaPage() {
@@ -61,7 +55,7 @@ export default function PenggunaPage() {
         </div>
         <h1 className="text-[22px] font-extrabold tracking-tight">Pengguna</h1>
       </div>
-      <p className="text-muted text-[13px] mb-4">{data?.total ?? 0} akun terdaftar di seluruh role.</p>
+      <p className="text-muted text-[13px] mb-4">{data?.total ?? 0} akun terdaftar — Admin mengakses dashboard web, User mengakses aplikasi mobile.</p>
 
       <div className="flex items-center gap-3 mb-4 flex-wrap">
         <SearchBar value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Cari nama atau email..." />
@@ -85,7 +79,6 @@ export default function PenggunaPage() {
               <th className="px-4 py-3 font-semibold">Nama</th>
               <th className="px-4 py-3 font-semibold">Email</th>
               <th className="px-4 py-3 font-semibold">Role</th>
-              <th className="px-4 py-3 font-semibold">Wilayah</th>
               <th className="px-4 py-3 font-semibold">Terverifikasi</th>
               <th className="px-4 py-3 font-semibold">Dibuat</th>
             </tr>
@@ -93,14 +86,14 @@ export default function PenggunaPage() {
           <tbody>
             {isLoading && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-muted">
+                <td colSpan={5} className="px-4 py-6 text-center text-muted">
                   Memuat...
                 </td>
               </tr>
             )}
             {!isLoading && users.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-muted">
+                <td colSpan={5} className="px-4 py-6 text-center text-muted">
                   Tidak ada akun yang cocok.
                 </td>
               </tr>
@@ -110,9 +103,8 @@ export default function PenggunaPage() {
                 <td className="px-4 py-3 font-semibold">{u.nama}</td>
                 <td className="px-4 py-3 text-muted">{u.email}</td>
                 <td className="px-4 py-3">
-                  <Badge tone={ROLE_BADGE_TONE[u.role]}>{u.role}</Badge>
+                  <Badge tone={ROLE_BADGE_TONE[u.role] ?? "muted"}>{u.role === "ADMIN" ? "Admin" : "User"}</Badge>
                 </td>
-                <td className="px-4 py-3 text-muted">{u.wilayahScope ?? "-"}</td>
                 <td className="px-4 py-3">{u.isVerified ? "Ya" : "Belum"}</td>
                 <td className="px-4 py-3 text-muted">
                   {u.createdAt ? new Date(u.createdAt).toLocaleDateString("id-ID") : "-"}

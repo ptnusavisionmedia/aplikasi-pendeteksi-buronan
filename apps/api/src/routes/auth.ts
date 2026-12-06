@@ -1,6 +1,5 @@
 import { randomBytes } from "crypto";
 import { Router } from "express";
-import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { env } from "../env";
@@ -8,10 +7,12 @@ import { writeAuditLog } from "../services/audit-log";
 import {
   AuthError,
   authenticatePassword,
+  beginTwoFactor,
+  changePassword,
+  completeTwoFactor,
   issueJwt,
   registerUser,
   requiresTwoFactor,
-  verifyOtp,
 } from "../services/auth";
 import { prisma } from "../services/prisma";
 import { redis } from "../services/redis";
@@ -24,8 +25,7 @@ const registerSchema = z.object({
   nama: z.string().min(1),
 });
 
-// Public self-registration always creates a MASYARAKAT account. Staff/admin
-// accounts (APARAT, KEAMANAN_SWASTA, INSTANSI_HUKUM, ADMIN) are provisioned
+// Public self-registration always creates a USER account. ADMIN accounts are provisioned
 // directly by the operator, not self-registered — see ACCOUNT.md.
 authRouter.post("/register", async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
@@ -63,7 +63,15 @@ authRouter.post("/login", async (req, res) => {
       const pendingToken = jwt.sign({ id: user.id, purpose: "otp_pending" }, env.jwtSecret, {
         expiresIn: "5m",
       });
-      return res.json({ requiresOtp: true, pendingToken });
+      // FR-33: Admin yang belum pernah mengaktifkan 2FA mendapat secret untuk di-scan/diisi ke
+      // aplikasi authenticator; kode pertamanya diverifikasi lewat /login/verify-otp yang sama.
+      const otpSetup = await beginTwoFactor(user);
+      return res.json({
+        requiresOtp: true,
+        pendingToken,
+        requiresOtpSetup: otpSetup !== null,
+        ...(otpSetup ? { otpSetup } : {}),
+      });
     }
 
     const token = issueJwt(user);
@@ -93,10 +101,17 @@ authRouter.post("/login/verify-otp", async (req, res) => {
   if (payload.purpose !== "otp_pending") return res.status(401).json({ error: "Token tidak valid" });
 
   const user = await prisma.user.findUnique({ where: { id: payload.id } });
-  if (!user?.twoFactorSecret) return res.status(400).json({ error: "2FA belum diaktifkan untuk user ini" });
+  if (!user) return res.status(401).json({ error: "Token tidak valid" });
 
-  const valid = verifyOtp(parsed.data.otp, user.twoFactorSecret);
-  if (!valid) return res.status(401).json({ error: "Kode OTP salah" });
+  try {
+    const { enrolled } = await completeTwoFactor(user, parsed.data.otp);
+    if (enrolled) {
+      await writeAuditLog({ userId: user.id, action: "TWO_FACTOR_ENROLLED", entityType: "User", entityId: user.id });
+    }
+  } catch (err) {
+    if (err instanceof AuthError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
 
   const token = issueJwt(user);
   await writeAuditLog({ userId: user.id, action: "LOGIN_OTP_VERIFIED", entityType: "User", entityId: user.id });
@@ -132,8 +147,12 @@ authRouter.post("/reset-password", async (req, res) => {
   const userId = await redis.get(`reset-password:${parsed.data.token}`);
   if (!userId) return res.status(400).json({ error: "Token tidak valid atau kedaluwarsa" });
 
-  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  try {
+    await changePassword(userId, parsed.data.newPassword);
+  } catch (err) {
+    if (err instanceof AuthError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
   await redis.del(`reset-password:${parsed.data.token}`);
   await writeAuditLog({ userId, action: "PASSWORD_RESET", entityType: "User", entityId: userId });
 

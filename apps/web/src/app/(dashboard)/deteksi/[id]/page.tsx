@@ -22,7 +22,7 @@ interface Instansi {
 export default function DetectionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const user = useAuthStore((s) => s.user);
-  const canEscalate = user?.role === "ADMIN" || user?.role === "APARAT" || user?.role === "KEAMANAN_SWASTA";
+  const canEscalate = user?.role === "ADMIN";
 
   const { data: event } = useQuery({
     queryKey: ["detections", id],

@@ -24,25 +24,28 @@ const createBuronanSchema = z.object({
 buronanRouter.post(
   "/",
   requireAuth,
-  requireRole("ADMIN", "INSTANSI_HUKUM"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = createBuronanSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
-    // instansiPenerbitId is a required FK (every Buronan must have a publishing agency), so an
-    // account with no instansiId (e.g. a system-wide ADMIN not tied to one Instansi) can't create
-    // one here — reject clearly instead of letting Prisma's FK violation crash the request as an
-    // unhandled rejection (Express 4 doesn't catch async-handler throws on its own).
-    if (!req.user!.instansiId) {
-      return res.status(422).json({
-        error: "Akun Anda tidak terhubung ke satu instansi, jadi tidak bisa menerbitkan data buronan. Hubungi admin untuk menautkan akun ke instansi.",
-      });
+    // instansiPenerbitId is a required FK. PRD v3 dropped instansi scoping, so an Admin not tied
+    // to an Instansi can still publish: fall back to the oldest Instansi on record, creating a
+    // generic one on a fresh install.
+    let instansiPenerbitId = req.user!.instansiId;
+    if (!instansiPenerbitId) {
+      const fallback =
+        (await prisma.instansi.findFirst({ orderBy: { createdAt: "asc" } })) ??
+        (await prisma.instansi.create({
+          data: { nama: "Admin Pusat", jenis: "Umum", wilayah: "Nasional", statusVerifikasi: true },
+        }));
+      instansiPenerbitId = fallback.id;
     }
 
     const buronan = await prisma.buronan.create({
       data: {
         ...parsed.data,
-        instansiPenerbitId: req.user!.instansiId,
+        instansiPenerbitId,
       },
     });
 
@@ -106,7 +109,7 @@ buronanRouter.get("/:id", requireAuth, async (req, res) => {
 buronanRouter.delete(
   "/:id",
   requireAuth,
-  requireRole("ADMIN", "INSTANSI_HUKUM"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const buronan = await prisma.buronan.findUnique({
       where: { id: req.params.id },
@@ -147,7 +150,7 @@ const updateStatusSchema = z.object({
 buronanRouter.patch(
   "/:id/status",
   requireAuth,
-  requireRole("ADMIN", "INSTANSI_HUKUM"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = updateStatusSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -189,7 +192,7 @@ buronanRouter.patch(
 buronanRouter.post(
   "/:id/foto/bulk",
   requireAuth,
-  requireRole("ADMIN", "INSTANSI_HUKUM"),
+  requireRole("ADMIN"),
   upload.array("fotos", 10),
   async (req, res) => {
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
@@ -240,7 +243,7 @@ const fotoMetadataSchema = z.object({
 buronanRouter.post(
   "/:id/foto",
   requireAuth,
-  requireRole("ADMIN", "INSTANSI_HUKUM"),
+  requireRole("ADMIN"),
   upload.single("foto"),
   async (req, res) => {
     if (!req.file) return res.status(400).json({ error: "File foto wajib diunggah" });

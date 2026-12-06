@@ -46,7 +46,7 @@ appealsRouter.post("/", appealRateLimit, upload.single("bukti"), async (req, res
   res.status(201).json({ id: appeal.id, status: appeal.status, createdAt: appeal.createdAt });
 });
 
-appealsRouter.get("/", requireAuth, requireRole("ADMIN", "APARAT", "KEAMANAN_SWASTA"), async (_req, res) => {
+appealsRouter.get("/", requireAuth, requireRole("ADMIN"), async (_req, res) => {
   const appeals = await prisma.appeal.findMany({
     where: { status: "MENUNGGU" },
     include: { detectionEvent: { include: { buronan: true, cctvFeed: true } } },
@@ -63,7 +63,7 @@ const reviewAppealSchema = z.object({
 appealsRouter.patch(
   "/:id/review",
   requireAuth,
-  requireRole("ADMIN", "APARAT"),
+  requireRole("ADMIN"),
   async (req, res) => {
     const parsed = reviewAppealSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });

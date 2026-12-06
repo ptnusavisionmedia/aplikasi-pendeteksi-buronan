@@ -25,7 +25,7 @@ const STATUS_LABEL: Record<EscalationStatus, string> = {
 
 export default function EskalasiPage() {
   const user = useAuthStore((s) => s.user);
-  const canUpdate = user?.role === "ADMIN" || user?.role === "APARAT";
+  const canUpdate = user?.role === "ADMIN";
   const canDelete = user?.role === "ADMIN";
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
