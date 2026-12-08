@@ -61,6 +61,18 @@ export default function CctvFocusPage() {
   const [ptzError, setPtzError] = useState<string | null>(null);
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
+  // Rasio gambar kamera; dipakai agar bingkai video (dan kotak deteksi) pas di layar.
+  const [aspect, setAspect] = useState(16 / 9);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const sync = () => {
+      if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight);
+    };
+    video.addEventListener("resize", sync);
+    return () => video.removeEventListener("resize", sync);
+  }, []);
   // Default position is bottom-right (set by CSS, panelPos === null). Once dragged, position is
   // pinned in px from the stage's top-left — so the operator can pull it off whatever part of the
   // frame it happens to be covering, and the choice survives reopening Mode Fokus for this camera.
@@ -426,11 +438,20 @@ export default function CctvFocusPage() {
         <div className="hidden sm:block w-[120px] shrink-0" />
       </div>
 
-      <div ref={stageRef} className="flex-1 flex items-center justify-center relative px-4 pb-4">
+      {/* min-h-0 + containerType: tinggi area video mengikuti sisa layar, bukan ukuran asli video,
+          sehingga seluruh gambar kamera terlihat dan tidak terpotong di bawah. */}
+      <div ref={stageRef} className="flex-1 min-h-0 flex items-center justify-center relative px-4 pb-4" style={{ containerType: "size" }}>
         {/* Mirrors video + bbox overlays together so detection boxes stay aligned with the
             corrected picture — the label span counter-mirrors itself so its text stays readable. */}
-        <div className="relative inline-block max-w-full max-h-full" style={feed?.mirror ? { transform: "scaleX(-1)" } : undefined}>
-          <video ref={videoRef} controls autoPlay playsInline muted className="block max-w-full max-h-full rounded-xl" />
+        <div
+          className="relative shrink-0"
+          style={{
+            width: `min(100cqw, calc(100cqh * ${aspect}))`,
+            aspectRatio: aspect,
+            transform: feed?.mirror ? "scaleX(-1)" : undefined,
+          }}
+        >
+          <video ref={videoRef} controls autoPlay playsInline muted className="block w-full h-full rounded-xl" />
 
           {faces.map((face, i) => {
             const tier = tierFor(face.confidence, reportThreshold, matchThreshold);
