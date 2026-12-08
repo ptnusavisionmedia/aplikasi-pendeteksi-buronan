@@ -127,6 +127,22 @@ _latest_detection_frame_ts: dict[str, float] = {}
 _last_declined: dict[tuple[str, str], tuple[float, float]] = {}
 
 
+async def _api_will_keep(client: httpx.AsyncClient, match: dict) -> bool:
+    """Asks apps/api whether the webhook would store this match, before any photo is uploaded.
+
+    Only apps/api knows the answer: the admin-editable threshold as it is right now, and whether
+    the feed and buronan still exist. Raises when apps/api can't be asked, so nothing is uploaded.
+    """
+    response = await client.post(
+        f"{settings.express_webhook_url}/precheck",
+        headers={"X-Internal-Api-Key": settings.internal_api_key},
+        json=match,
+        timeout=10.0,
+    )
+    response.raise_for_status()
+    return response.json()["accept"] is True
+
+
 def get_latest_detections(feed_id: str) -> list[dict] | None:
     detections = _latest_detection.get(feed_id)
     if detections is None:
@@ -444,22 +460,6 @@ def _prepare_detection_frame(frame):
         return None
     height, width = small.shape[:2]
     return jpeg.tobytes(), width, height
-
-
-async def _api_will_keep(client: httpx.AsyncClient, match: dict) -> bool:
-    """Asks apps/api whether the webhook would store this match, before any photo is uploaded.
-
-    Only apps/api knows the answer: the admin-editable threshold as it is right now, and whether
-    the feed and buronan still exist. Raises when apps/api can't be asked, so nothing is uploaded.
-    """
-    response = await client.post(
-        f"{settings.express_webhook_url}/precheck",
-        headers={"X-Internal-Api-Key": settings.internal_api_key},
-        json=match,
-        timeout=10.0,
-    )
-    response.raise_for_status()
-    return response.json()["accept"] is True
 
 
 async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
