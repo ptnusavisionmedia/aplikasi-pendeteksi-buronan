@@ -92,7 +92,9 @@ export function LiveFeedVideo({
     function playHls(hlsUrl: string) {
       if (!video) return;
       if (Hls.isSupported()) {
-        hls = new Hls({ liveSyncDurationCount: 2, maxLiveSyncPlaybackRate: 1.2 });
+        // Tanpa liveSyncDurationCount supaya target Low-Latency HLS dari MediaMTX dipakai (sama
+        // seperti Mode Fokus).
+        hls = new Hls({ maxLiveSyncPlaybackRate: 1.2 });
         hls.loadSource(hlsUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {

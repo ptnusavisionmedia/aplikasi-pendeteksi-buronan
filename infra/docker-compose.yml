@@ -61,11 +61,18 @@ services:
     restart: unless-stopped
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
+    environment:
+      # Alamat komputer ini yang dipakai browser untuk menerima video WebRTC (IP LAN, IP Tailscale),
+      # dipisah koma. Diisi per komputer di infra/.env — lihat infra/.env.example.
+      MTX_WEBRTCADDITIONALHOSTS: ${MEDIAMTX_ADDITIONAL_HOSTS:-127.0.0.1}
     ports:
       - "8554:8554"
       - "8888:8888"
       - "8889:8889"
-      - "9997:9997"
+      # Media WebRTC lewat sini; 8889 hanya jabat tangan. Tanpa port ini video selalu jatuh ke HLS.
+      - "8189:8189/udp"
+      # API pengaturan MediaMTX tanpa kata sandi, jadi hanya boleh dari komputer ini (apps/api).
+      - "127.0.0.1:9997:9997"
 
 volumes:
   postgres_data:

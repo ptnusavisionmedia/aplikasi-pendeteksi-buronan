@@ -16,4 +16,4 @@ Catatan riset mentah (regulasi, kompetitor, teknologi) disimpan di sini sebagai 
 - [ ] Preseden hukum/etika pengawasan wajah publik di Indonesia
 
 ## Daftar Catatan Riset
-*(belum ada)*
+- [[2026-12-08 - Menyamakan Kecepatan Live CCTV dengan Aplikasi Tapo]] — mengapa live web lebih lambat dari aplikasi TP-Link dan urutan perbaikannya (perbaikan jaringan lokal sudah diterapkan)

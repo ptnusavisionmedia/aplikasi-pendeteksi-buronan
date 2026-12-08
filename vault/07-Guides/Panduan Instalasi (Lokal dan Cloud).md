@@ -136,6 +136,9 @@ Di mesin pengembang proyek ini kedua konfigurasi disimpan berdampingan:
 
 Untuk kembali ke lokal: simpan `.env` aktif dengan nama lain (mis. `.env.cloud`), salin `.env.local` → `.env`, nyalakan Docker, restart API & detection engine. Data kedua mode **terpisah** — perubahan setelah migrasi tidak otomatis tersinkron.
 
+## Live video cepat (WebRTC) — kedua opsi
+Salin `infra/.env.example` menjadi `infra/.env`, isi `MEDIAMTX_ADDITIONAL_HOSTS` dengan IP komputer yang menjalankan MediaMTX, lalu jalankan `docker compose -f infra/docker-compose.yml up -d mediamtx`. Tanpa ini, perangkat lain jatuh ke HLS yang lebih lambat. Pastikan juga Windows Firewall tidak memblokir Docker (TCP 8888/8889, UDP 8189) bila menonton dari perangkat lain.
+
 ## Role & login (berlaku di kedua opsi)
 - Hanya ada 2 role: **Admin** (dashboard web) dan **User** (aplikasi mobile). Akun User ditolak di web.
 - **2FA wajib untuk semua Admin.** Login pertama menampilkan QR; scan dengan Google Authenticator/Authy, masukkan 6 digit. Setup 2FA Admin dilakukan lewat web.

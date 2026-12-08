@@ -205,11 +205,10 @@ export default function CctvFocusPage() {
     function playHls(hlsUrl: string) {
       if (!video) return;
       if (Hls.isSupported()) {
-        // liveSyncDurationCount keeps the player this many segments behind the live edge —
-        // lower means less buffering latency but more risk of stalling on a hiccup. WHEP
-        // (tried first, above) is the real latency fix; this is just HLS's own best-effort knob
-        // for whenever WHEP isn't available (older browser, MediaMTX WHEP down).
-        hls = new Hls({ liveSyncDurationCount: 2, maxLiveSyncPlaybackRate: 1.2 });
+        // Jangan isi liveSyncDurationCount/liveSyncDuration: begitu diisi, hls.js mengabaikan
+        // PART-HOLD-BACK dari MediaMTX (target Low-Latency HLS) dan tertinggal N segmen penuh.
+        // WHEP tetap jalur utama; ini hanya cadangan.
+        hls = new Hls({ maxLiveSyncPlaybackRate: 1.2 });
         hls.loadSource(hlsUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
