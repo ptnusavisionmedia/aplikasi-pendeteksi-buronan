@@ -3,6 +3,7 @@ import { Router } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { env } from "../env";
+import { verifySessionToken } from "../middleware/auth";
 import { writeAuditLog } from "../services/audit-log";
 import {
   AuthError,
@@ -28,6 +29,10 @@ const registerSchema = z.object({
 // Public self-registration always creates a USER account. ADMIN accounts are provisioned
 // directly by the operator, not self-registered — see ACCOUNT.md.
 authRouter.post("/register", async (req, res) => {
+  if (!env.allowPublicRegistration) {
+    return res.status(403).json({ error: "Pendaftaran akun baru sedang ditutup. Hubungi admin." });
+  }
+
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
@@ -164,7 +169,7 @@ authRouter.get("/me", async (req, res) => {
   if (!header?.startsWith("Bearer ")) return res.status(401).json({ error: "Missing bearer token" });
 
   try {
-    const payload = jwt.verify(header.slice("Bearer ".length), env.jwtSecret) as { id: string };
+    const payload = verifySessionToken(header.slice("Bearer ".length));
     const user = await prisma.user.findUnique({
       where: { id: payload.id },
       select: { id: true, email: true, nama: true, role: true, wilayahScope: true, instansiId: true },

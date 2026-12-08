@@ -1,13 +1,15 @@
 ---
 tags: [decision, tailscale, deployment]
 date: 2026-12-08
-status: accepted
+status: superseded
 ---
+
+> ⚠️ **Digantikan** pada hari yang sama oleh [[2026-12-08 - API dan Video Dibuka ke Internet Lewat Tailscale Funnel]].
 
 # Akses Perangkat Lain Hanya Lewat Tailscale
 
 - **Tanggal:** 2026-12-08
-- **Status:** accepted
+- **Status:** superseded
 - **Konteks terkait:** [[2026-12-06 - Eksekusi PRD v3 Dual-Mode Lokal dan Cloud]] (compute tetap lokal), [[../07-Guides/Panduan Akses dari Perangkat Lain (Tailscale)|Panduan akses dari perangkat lain]]
 
 ## Konteks

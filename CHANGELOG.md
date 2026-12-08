@@ -7,6 +7,10 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 
 ## [Unreleased]
 
+### Security (API terbuka lewat Funnel — 2026-12-08)
+- Token sementara `otp_pending` tidak lagi diterima oleh `requireAuth`, `optionalAuth`, dan `/auth/me`.
+- `ALLOW_PUBLIC_REGISTRATION=false` menutup `POST /auth/register` (403). Bawaannya tetap terbuka.
+
 ### Added (akses lewat Tailscale dan mobile — 2026-12-08)
 - `scripts/nyalakan-server.ps1` menyalakan video, mesin deteksi, dan API; `scripts/bangun-apk.ps1`
   membangun APK dengan alamat server dari `PUBLIC_API_URL`.

@@ -56,12 +56,17 @@ if (-not (Test-Listening 4001)) {
 }
 $apiOk = Wait-Listening 4001 90
 
-# 4. Alamat Tailscale (pengaturan "serve" tersimpan, jadi biasanya sudah ada)
+# 4. Alamat Tailscale (tersimpan, jadi biasanya sudah ada). API dan video HLS terbuka ke internet
+#    lewat Funnel; WHEP hanya untuk perangkat ber-Tailscale karena medianya tidak lewat Funnel.
 $serve = tailscale serve status | Out-String
-$routes = @{ 443 = 4001; 8443 = 8888; 10000 = 8889 }
-foreach ($route in $routes.GetEnumerator()) {
-    if ($serve -notmatch "127\.0\.0\.1:$($route.Value)\b") {
-        Write-Warning "Alamat Tailscale belum diatur. Jalankan: tailscale serve --bg --https=$($route.Key) http://127.0.0.1:$($route.Value)"
+$routes = @(
+    @{ Mode = 'funnel'; Https = 443; Local = 4001 },
+    @{ Mode = 'funnel'; Https = 8443; Local = 8888 },
+    @{ Mode = 'serve'; Https = 10000; Local = 8889 }
+)
+foreach ($route in $routes) {
+    if ($serve -notmatch "127\.0\.0\.1:$($route.Local)\b") {
+        Write-Warning "Alamat Tailscale belum diatur. Jalankan: tailscale $($route.Mode) --bg --https=$($route.Https) http://127.0.0.1:$($route.Local)"
     }
 }
 $name = (tailscale status --json | ConvertFrom-Json).Self.DNSName.TrimEnd('.')
@@ -81,4 +86,4 @@ Write-Host "Mesin deteksi           : $(Format-State $engineOk)"
 Write-Host "API                     : $(Format-State $apiOk)"
 Write-Host "API lewat Tailscale     : $(Format-State $remoteOk)"
 Write-Host ''
-Write-Host 'Di perangkat lain: nyalakan Tailscale, lalu buka https://aplikasi-pendeteksi-buronan.vercel.app'
+Write-Host 'Di perangkat lain: buka https://aplikasi-pendeteksi-buronan.vercel.app'

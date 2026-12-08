@@ -18,13 +18,23 @@ declare global {
   }
 }
 
+/**
+ * Memverifikasi token sesi. Token sementara `otp_pending` (diterbitkan sebelum kode OTP dimasukkan)
+ * memakai kunci yang sama, jadi harus ditolak di sini: ia bukan bukti sudah login.
+ */
+export function verifySessionToken(token: string): AuthUser {
+  const payload = jwt.verify(token, env.jwtSecret) as AuthUser & { purpose?: string };
+  if (payload.purpose) throw new Error("Bukan token sesi");
+  return payload;
+}
+
 /** Decodes the bearer token if present, but never rejects the request — for endpoints public clients can also call. */
 export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return next();
 
   try {
-    req.user = jwt.verify(header.slice("Bearer ".length), env.jwtSecret) as AuthUser;
+    req.user = verifySessionToken(header.slice("Bearer ".length));
   } catch {
     // Ignore invalid/expired token on optional-auth routes — treat the caller as anonymous.
   }
@@ -39,8 +49,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
 
   const token = header.slice("Bearer ".length);
   try {
-    const payload = jwt.verify(token, env.jwtSecret) as AuthUser;
-    req.user = payload;
+    req.user = verifySessionToken(token);
     next();
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });
