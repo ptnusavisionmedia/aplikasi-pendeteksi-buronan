@@ -34,7 +34,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final data = response.data as Map<String, dynamic>;
       if (data['requiresOtp'] == true) {
         if (!mounted) return;
-        context.push('/login/verify-otp', extra: data['pendingToken'] as String);
+        context.push('/login/verify-otp', extra: data);
         return;
       }
       final token = data['token'] as String;

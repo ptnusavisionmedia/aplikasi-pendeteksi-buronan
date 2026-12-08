@@ -30,7 +30,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/login/verify-otp',
-        builder: (context, state) => VerifyOtpScreen(pendingToken: state.extra as String),
+        // `extra` = jawaban POST /auth/login; `otpSetup` hanya ada kalau Admin belum mengaktifkan 2FA.
+        builder: (context, state) {
+          final login = state.extra as Map<String, dynamic>;
+          final otpSetup = login['otpSetup'] as Map<String, dynamic>?;
+          return VerifyOtpScreen(
+            pendingToken: login['pendingToken'] as String,
+            setupSecret: otpSetup?['secret'] as String?,
+          );
+        },
       ),
       GoRoute(path: '/register', builder: (context, state) => const RegisterScreen()),
       GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),

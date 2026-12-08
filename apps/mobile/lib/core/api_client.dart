@@ -50,6 +50,17 @@ String apiErrorMessage(Object error, [String fallback = 'Terjadi kesalahan, coba
   // message instead of falling through to the generic network-failure fallback below.
   if (error is FormatException) return error.message;
   if (error is DioException) {
+    // Tanpa jawaban server sama sekali (Tailscale mati, komputer server tidur): pesan bawaan layar
+    // seperti "Email atau password salah" akan menyesatkan.
+    const unreachable = [
+      DioExceptionType.connectionTimeout,
+      DioExceptionType.sendTimeout,
+      DioExceptionType.receiveTimeout,
+      DioExceptionType.connectionError,
+    ];
+    if (unreachable.contains(error.type)) {
+      return 'Tidak bisa menghubungi server. Periksa internet dan pastikan Tailscale aktif.';
+    }
     final data = error.response?.data;
     if (data is Map && data['error'] is String) return data['error'] as String;
     if (data is Map && data['error'] is Map) {

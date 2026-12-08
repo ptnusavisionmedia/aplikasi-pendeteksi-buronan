@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/api_client.dart';
@@ -11,7 +12,10 @@ import '../../widgets/back_button.dart';
 class VerifyOtpScreen extends ConsumerStatefulWidget {
   final String pendingToken;
 
-  const VerifyOtpScreen({super.key, required this.pendingToken});
+  /// Kunci 2FA untuk Admin yang belum pernah mengaktifkannya (padanan layar verify-otp di web).
+  final String? setupSecret;
+
+  const VerifyOtpScreen({super.key, required this.pendingToken, this.setupSecret});
 
   @override
   ConsumerState<VerifyOtpScreen> createState() => _VerifyOtpScreenState();
@@ -47,21 +51,42 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
     }
   }
 
+  Future<void> _copySecret() async {
+    await Clipboard.setData(ClipboardData(text: widget.setupSecret!));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kunci disalin')));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final secret = widget.setupSecret;
     return Scaffold(
       appBar: AppBar(leading: const AppBackButton(fallbackRoute: '/login'), title: const Text('Verifikasi OTP')),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Verifikasi Dua Faktor', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
+              Text(secret == null ? 'Verifikasi Dua Faktor' : 'Aktifkan Verifikasi Dua Faktor',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
               const SizedBox(height: 4),
-              const Text('Masukkan 6 digit kode dari aplikasi autentikator Anda.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 13)),
+              Text(
+                  secret == null
+                      ? 'Masukkan 6 digit kode dari aplikasi autentikator Anda.'
+                      : 'Akun Admin wajib memakai 2FA. Sekali saja: pasang Google Authenticator atau Authy, '
+                          'tambahkan akun dengan kunci di bawah, lalu masukkan 6 digit kodenya.',
+                  style: const TextStyle(color: AppColors.muted, fontSize: 13)),
               const SizedBox(height: 20),
+              if (secret != null) ...[
+                Row(
+                  children: [
+                    Expanded(child: SelectableText(secret, style: const TextStyle(fontSize: 14))),
+                    IconButton(onPressed: _copySecret, icon: const Icon(Icons.copy), tooltip: 'Salin kunci'),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
               if (_error != null) ...[
                 Container(
                   width: double.infinity,
