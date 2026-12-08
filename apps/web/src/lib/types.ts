@@ -71,6 +71,10 @@ export interface CctvFeed {
   createdAt: string;
 }
 
+/** Kamera yang disertakan pada deteksi/notifikasi/eskalasi: API tidak mengirim urlStream di sana
+ * (apps/api/src/services/cctv-feed-view.ts). */
+export type CctvFeedSummary = Omit<CctvFeed, "urlStream" | "ownerId" | "onvifPort">;
+
 export interface Evidence {
   id: string;
   detectionEventId: string;
@@ -88,7 +92,7 @@ export interface DetectionEvent {
   status: DetectionStatus;
   detectedAt: string;
   buronan?: Buronan | null;
-  cctvFeed?: CctvFeed | null;
+  cctvFeed?: CctvFeedSummary | null;
   evidence?: Evidence | null;
 }
 

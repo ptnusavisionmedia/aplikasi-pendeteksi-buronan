@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth";
+import { CCTV_FEED_PUBLIC_SELECT } from "../services/cctv-feed-view";
 import { prisma } from "../services/prisma";
 import { parsePagination, paginatedResult } from "../lib/pagination";
 
@@ -27,7 +28,7 @@ notificationsRouter.get("/", requireAuth, async (req, res) => {
     prisma.notification.findMany({
       where,
       include: {
-        detectionEvent: { include: { buronan: true, cctvFeed: true } },
+        detectionEvent: { include: { buronan: true, cctvFeed: { select: CCTV_FEED_PUBLIC_SELECT } } },
         buronan: { include: { fotos: { where: { isPrimary: true }, take: 1 } } },
         beritaAcara: true,
       },

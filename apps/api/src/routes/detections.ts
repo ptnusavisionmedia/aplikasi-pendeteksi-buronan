@@ -7,6 +7,7 @@ import { requireRole } from "../middleware/rbac";
 import { enqueueNotificationJob } from "../jobs/notification-queue";
 import { detectFace } from "../services/detection-engine-client";
 import { assessLiveness } from "../services/liveness";
+import { CCTV_FEED_PUBLIC_SELECT } from "../services/cctv-feed-view";
 import { prisma } from "../services/prisma";
 import { writeAuditLog } from "../services/audit-log";
 import { env } from "../env";
@@ -295,7 +296,7 @@ detectionsRouter.get("/", requireAuth, async (req, res) => {
   const [events, total] = await Promise.all([
     prisma.detectionEvent.findMany({
       where,
-      include: { buronan: { include: { fotos: true } }, cctvFeed: true, evidence: true },
+      include: { buronan: { include: { fotos: true } }, cctvFeed: { select: CCTV_FEED_PUBLIC_SELECT }, evidence: true },
       orderBy: { detectedAt: "desc" },
       skip: pagination.skip,
       take: pagination.take,
@@ -352,7 +353,7 @@ detectionsRouter.get("/stats", requireAuth, async (req, res) => {
 detectionsRouter.get("/:id", requireAuth, async (req, res) => {
   const event = await prisma.detectionEvent.findUnique({
     where: { id: req.params.id },
-    include: { buronan: { include: { fotos: true } }, cctvFeed: true, evidence: true },
+    include: { buronan: { include: { fotos: true } }, cctvFeed: { select: CCTV_FEED_PUBLIC_SELECT }, evidence: true },
   });
   if (!event) return res.status(404).json({ error: "Detection event tidak ditemukan" });
   res.json(event);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { requireRole } from "../middleware/rbac";
 import { writeAuditLog } from "../services/audit-log";
+import { CCTV_FEED_PUBLIC_SELECT } from "../services/cctv-feed-view";
 import { prisma } from "../services/prisma";
 import { parsePagination, paginatedResult } from "../lib/pagination";
 
@@ -111,7 +112,7 @@ escalationsRouter.get("/:id", requireAuth, async (req, res) => {
   const escalation = await prisma.escalation.findUnique({
     where: { id: req.params.id },
     include: {
-      detectionEvent: { include: { buronan: true, evidence: true, cctvFeed: true } },
+      detectionEvent: { include: { buronan: true, evidence: true, cctvFeed: { select: CCTV_FEED_PUBLIC_SELECT } } },
       instansiTujuan: true,
       dibuatOleh: { select: { id: true, nama: true, email: true, role: true } },
     },

@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/auth";
 import { requireRole } from "../middleware/rbac";
 import { writeAuditLog } from "../services/audit-log";
 import { computeCameraAccuracy } from "../services/camera-accuracy";
+import { cctvFeedSelectFor } from "../services/cctv-feed-view";
 import { getOrCreateSettings } from "./settings";
 import { checkCctvFeed, getLiveDetection, startCctvFeed, stopCctvFeed } from "../services/detection-engine-client";
 import { ensureLivePath, liveHlsUrl, liveRtspUrl, liveWhepUrl } from "../services/mediamtx-client";
@@ -101,8 +102,10 @@ cctvRouter.post(
 );
 
 cctvRouter.get("/", requireAuth, async (req, res) => {
-  // PRD v3: scope wilayah dihapus — semua akun melihat seluruh feed.
+  // PRD v3: scope wilayah dihapus — semua akun melihat seluruh feed. Hanya ADMIN yang menerima
+  // urlStream (lihat cctv-feed-view.ts).
   const feeds = await prisma.cCTVFeed.findMany({
+    select: cctvFeedSelectFor(req.user!.role),
     orderBy: { createdAt: "desc" },
   });
   res.json(feeds);
@@ -199,7 +202,11 @@ cctvRouter.post("/:id/check", requireAuth, async (req, res) => {
       // A malformed URL (e.g. an unfilled "{host}" placeholder) is rejected before it ever
       // reaches MediaMTX or detection-engine — surface that specific reason instead of a generic
       // "can't reach detection engine", so it's clear this is a feed configuration problem.
-      return res.json({ ok: false, error: err instanceof Error ? err.message : "URL stream tidak valid" });
+      // MediaMTX's own error text can echo the source URL, camera password included, so the
+      // detailed reason is for ADMIN only.
+      console.error(`Gagal menyiapkan path MediaMTX untuk cek koneksi feed ${feed.id}`);
+      const detail = req.user!.role === "ADMIN" && err instanceof Error ? err.message : "Konfigurasi kamera bermasalah";
+      return res.json({ ok: false, error: detail });
     }
     const result = await checkCctvFeed(liveRtspUrl(feed.id));
     res.json(result);

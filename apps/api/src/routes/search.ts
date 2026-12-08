@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth";
+import { CCTV_FEED_PUBLIC_SELECT } from "../services/cctv-feed-view";
 import { prisma } from "../services/prisma";
 
 export const searchRouter = Router();
@@ -43,7 +44,7 @@ searchRouter.get("/", requireAuth, async (req, res) => {
       where: { buronan: { nama: { contains: q, mode: "insensitive" } } },
       take: RESULTS_PER_CATEGORY,
       orderBy: { detectedAt: "desc" },
-      include: { buronan: true, cctvFeed: true },
+      include: { buronan: true, cctvFeed: { select: CCTV_FEED_PUBLIC_SELECT } },
     }),
   ]);
 
