@@ -5,12 +5,30 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 from insightface.app import FaceAnalysis
+from insightface.app.common import Face
+from insightface.utils import face_align
 
 from app.config import settings
 
 _face_app: FaceAnalysis | None = None
 
+# Measured in pixels of the image the camera actually sent, not of the downscaled copy that
+# detection runs on.
 MIN_FACE_WIDTH_PX = 80
+
+# Longest side (px) of the copy that face *detection* runs on. Faces that are found are then
+# cropped from the original frame for recognition, so this cap costs no recognition detail.
+DETECTION_MAX_DIM = 960
+
+# Laplacian variance of the aligned 112x112 face below which a face is too blurry/motion-smeared to
+# trust a match from. Deliberately low, so only badly smeared faces are skipped: on InsightFace's
+# bundled sample photos sharp faces scored 200+ (80+ when dimmed) and heavy blur under 45. Tune
+# with real camera footage.
+_FACE_BLUR_VARIANCE_THRESHOLD = 25.0
+
+# Margin kept around a detected face, as a fraction of its size on each side, when it's cut from the
+# original frame — enough that alignment never reaches outside the cut-out.
+_FACE_REGION_PADDING = 0.5
 
 # Caps how many simultaneous faces one CCTV frame reports — a crowded frame (station, market)
 # can have dozens of incidental faces, and running embedding + a Qdrant search on every one of
@@ -22,7 +40,13 @@ MAX_DETECTED_FACES = 5
 def get_face_app() -> FaceAnalysis:
     global _face_app
     if _face_app is None:
-        _face_app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+        # Only these two are used; buffalo_l also ships landmark and gender/age models that would
+        # otherwise run on every face for results nothing reads.
+        _face_app = FaceAnalysis(
+            name="buffalo_l",
+            allowed_modules=["detection", "recognition"],
+            providers=["CPUExecutionProvider"],
+        )
         _face_app.prepare(ctx_id=0, det_size=(640, 640))
     return _face_app
 
@@ -109,33 +133,83 @@ def extract_embedding(image_bytes: bytes) -> FaceMatch:
     return FaceMatch(embedding=embedding, bbox=tuple(float(v) for v in face.bbox))
 
 
-def extract_embeddings(image_bytes: bytes) -> list[FaceMatch]:
+def _downscale_for_detection(frame: np.ndarray) -> np.ndarray:
+    """Shrinks `frame` so its longest side is at most DETECTION_MAX_DIM, preserving aspect
+    ratio. Returns the frame unchanged if it's already at or below the cap."""
+    height, width = frame.shape[:2]
+    longest = max(height, width)
+    if longest <= DETECTION_MAX_DIM:
+        return frame
+    scale = DETECTION_MAX_DIM / longest
+    return cv2.resize(frame, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
+
+
+def _cut_face_region(frame: np.ndarray, bbox: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Cuts the face at `bbox` (frame pixels) plus padding out of `frame`. Returns the cut-out and
+    its top-left corner, for translating frame coordinates into cut-out coordinates."""
+    x1, y1, x2, y2 = bbox
+    pad_x = (x2 - x1) * _FACE_REGION_PADDING
+    pad_y = (y2 - y1) * _FACE_REGION_PADDING
+    height, width = frame.shape[:2]
+    left, top = max(0, int(x1 - pad_x)), max(0, int(y1 - pad_y))
+    right, bottom = min(width, int(x2 + pad_x)), min(height, int(y2 + pad_y))
+    return frame[top:bottom, left:right], np.array([left, top], dtype=np.float32)
+
+
+def _is_too_blurry(aligned_face: np.ndarray) -> bool:
+    gray = cv2.cvtColor(aligned_face, cv2.COLOR_BGR2GRAY)
+    return cv2.Laplacian(gray, cv2.CV_64F).var() < _FACE_BLUR_VARIANCE_THRESHOLD
+
+
+def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
     """Live-CCTV counterpart to extract_embedding(): returns every face in the frame worth
     matching (up to MAX_DETECTED_FACES, largest first), instead of only the single most
     prominent one. Used by the capture loop so a frame with several people in it reports a
-    box + match per person rather than collapsing them into one. Returns an empty list instead
-    of raising when nothing qualifies — a face-less frame is the normal case for a CCTV feed,
-    not an error condition the way an enrollment photo with no face is."""
-    arr = np.frombuffer(image_bytes, dtype=np.uint8)
-    image = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if image is None:
+    box + match per person rather than collapsing them into one.
+
+    `frame` is the camera's BGR image at its native resolution. Faces are located on a downscaled
+    copy (cheap), then size-filtered and cut from the native frame, so recognition sees every
+    pixel the camera captured and only faces that will be matched pay for an embedding.
+    Bounding boxes are in native frame pixels.
+
+    Returns an empty list when there is no face big enough to match — the normal case for a CCTV
+    feed, not an error the way an enrollment photo with no face is. Returns None when there were
+    such faces but every one was too blurry to judge, so the caller can tell "nobody there" apart
+    from "can't tell from this frame"."""
+    face_app = get_face_app()
+    small = _downscale_for_detection(frame)
+    detected, keypoints = face_app.det_model.detect(_normalize_lighting(small), max_num=0, metric="default")
+    if detected.shape[0] == 0:
         return []
 
-    faces = get_face_app().get(_normalize_lighting(image))
-    if not faces:
-        return []
+    to_native = np.array(
+        [frame.shape[1] / small.shape[1], frame.shape[0] / small.shape[0]], dtype=np.float32
+    )
+    boxes = detected[:, :4] * np.tile(to_native, 2)
+    large_enough = [i for i, box in enumerate(boxes) if box[2] - box[0] >= MIN_FACE_WIDTH_PX]
+    large_enough.sort(key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1]), reverse=True)
 
-    faces.sort(key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]), reverse=True)
-
-    matches = []
-    for face in faces[:MAX_DETECTED_FACES]:
-        width = face.bbox[2] - face.bbox[0]
-        if width < MIN_FACE_WIDTH_PX:
+    recognition = face_app.models["recognition"]
+    matches: list[FaceMatch] = []
+    skipped_blurry = False
+    for i in large_enough:
+        if len(matches) == MAX_DETECTED_FACES:
+            break
+        region, origin = _cut_face_region(frame, boxes[i])
+        region = _normalize_lighting(region)
+        landmarks = keypoints[i] * to_native - origin
+        if _is_too_blurry(face_align.norm_crop(region, landmark=landmarks)):
+            skipped_blurry = True
             continue
+        face = Face(kps=landmarks)
+        recognition.get(region, face)
         matches.append(
             FaceMatch(
                 embedding=face.normed_embedding.astype(np.float32),
-                bbox=tuple(float(v) for v in face.bbox),
+                bbox=tuple(float(v) for v in boxes[i]),
             )
         )
+
+    if not matches and skipped_blurry:
+        return None
     return matches

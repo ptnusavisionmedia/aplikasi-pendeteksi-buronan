@@ -48,7 +48,8 @@ Kumpulan tips praktis hasil pengalaman langsung memakai & menjalankan aplikasi i
 
 - Dua threshold berbeda di halaman **Pengaturan**: `detectionMatchThreshold` (default 70%) menentukan apakah `DetectionEvent` **dibuat sama sekali** dari webhook CCTV live; `detectionReportThreshold` (default 50%, dipakai jalur manual/dev) menentukan status `LOW_CONFIDENCE` vs `CONFIRMED`. Kalau daftar Deteksi kebanjiran hasil tidak relevan, **naikkan** `detectionMatchThreshold`, jangan ubah yang lain.
 - Overlay bounding box real-time di Mode Fokus **tidak terpengaruh** oleh threshold ini — itu dari cache in-memory terpisah di detection-engine, jadi operator tetap lihat semua kandidat deteksi walau tidak semuanya tersimpan sebagai evidence.
-- Frame blur (fokus goyang/motion blur) otomatis diskip dari deteksi (Laplacian variance gate) — kalau kamera sering out-of-focus, perbaiki fisik kameranya, bukan ubah kode.
+- Wajah yang sangat buram (fokus goyang/motion blur) otomatis dilewati, dinilai per wajah (Laplacian variance gate) — kalau kamera sering out-of-focus, perbaiki fisik kameranya, bukan ubah kode.
+- Wajah baru dicocokkan bila lebarnya minimal 80 piksel pada gambar asli kamera. Di kamera 1080p itu setara lebar pandang sekitar 3,8 meter di posisi orang (hitungan); resolusi kamera lebih tinggi memperlebar jangkauan.
 
 ## 5. Berita Acara (CMS)
 
