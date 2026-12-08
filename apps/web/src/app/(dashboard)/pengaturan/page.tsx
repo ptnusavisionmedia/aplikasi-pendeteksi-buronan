@@ -98,8 +98,8 @@ export default function PengaturanPage() {
           <div>
             <h2 className="font-bold text-[14px] mb-1">Ambang Batas Deteksi</h2>
             <p className="text-[12px] text-muted mb-3">
-              Diterapkan ke mesin deteksi dalam ~15 detik tanpa perlu restart. Kecocokan ≥ ambang &quot;terkonfirmasi&quot; otomatis
-              tersimpan sebagai bukti; di antara kedua ambang ini hanya tercatat sebagai kemiripan rendah/menunggu konfirmasi.
+              Diterapkan ke mesin deteksi dalam ~15 detik tanpa perlu restart. Dari CCTV live, hanya kecocokan ≥ ambang
+              &quot;terkonfirmasi&quot; yang disimpan beserta fotonya; di antara kedua ambang hanya ditandai di tayangan langsung.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Ambang laporkan (0-1)">

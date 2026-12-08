@@ -17,18 +17,15 @@ logger = logging.getLogger("settings_sync")
 
 _SYNC_INTERVAL_SECONDS = 15.0
 
+# The confirmed-match threshold is deliberately not cached here: apps/api applies it itself (see
+# POST /detections/webhook/precheck), so a stale or fallback copy can never decide an upload.
 _cached: dict = {
     "detectionReportThreshold": static_settings.cctv_report_threshold,
-    "detectionMatchThreshold": static_settings.match_threshold,
 }
 
 
 def get_report_threshold() -> float:
     return _cached["detectionReportThreshold"]
-
-
-def get_match_threshold() -> float:
-    return _cached["detectionMatchThreshold"]
 
 
 async def _settings_base_url() -> str:
@@ -49,7 +46,6 @@ async def _sync_once(client: httpx.AsyncClient) -> None:
         res.raise_for_status()
         data = res.json()
         _cached["detectionReportThreshold"] = float(data["detectionReportThreshold"])
-        _cached["detectionMatchThreshold"] = float(data["detectionMatchThreshold"])
     except Exception as err:  # noqa: BLE001 — any failure here just means "keep last known good"
         logger.warning("Gagal sinkron pengaturan dari apps/api, pakai nilai terakhir: %s", err)
 

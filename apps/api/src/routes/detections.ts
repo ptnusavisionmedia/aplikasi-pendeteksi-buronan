@@ -115,14 +115,49 @@ detectionsRouter.post(
   }
 );
 
-const webhookSchema = z.object({
+const matchSchema = z.object({
   cctvFeedId: z.string().uuid(),
   buronanId: z.string().uuid(),
   confidence: z.number().min(0).max(1),
+});
+
+const webhookSchema = matchSchema.extend({
   snapshotUrl: z.string(),
   // Reported by the detection engine's liveness model once it ships (FR-20); optional so the
   // contract stays backward-compatible with an engine that doesn't send it yet.
   isLive: z.boolean().optional(),
+});
+
+/** The camera and buronan a match refers to must both still exist. */
+async function findMatchTargets(cctvFeedId: string, buronanId: string) {
+  const cctvFeed = await prisma.cCTVFeed.findUnique({ where: { id: cctvFeedId } });
+  if (!cctvFeed) return { error: "CCTV feed tidak ditemukan" };
+
+  // Guards against a stale Qdrant embedding (e.g. left behind by a buronan whose deletion's
+  // Qdrant cleanup failed) matching a buronanId that no longer exists in Postgres — without this,
+  // detectionEvent.create throws an unhandled FK violation (P2003) that crashes the process.
+  const buronanExists = await prisma.buronan.findUnique({ where: { id: buronanId }, select: { id: true } });
+  if (!buronanExists) return { error: "Buronan tidak ditemukan (kemungkinan embedding usang)" };
+
+  return { cctvFeed };
+}
+
+/**
+ * Asked by the detection engine *before* it uploads a snapshot, so that no photo of a passer-by is
+ * left in storage without a database row pointing at it. Must say yes only when POST /webhook below
+ * would keep the match, hence the shared checks.
+ */
+detectionsRouter.post("/webhook/precheck", async (req, res) => {
+  if (req.headers["x-internal-api-key"] !== env.detectionEngineApiKey) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  const parsed = matchSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+  const { cctvFeedId, buronanId, confidence } = parsed.data;
+  const targets = await findMatchTargets(cctvFeedId, buronanId);
+  res.json({ accept: !targets.error && confidence >= (await getConfidenceThreshold()) });
 });
 
 /** Called by the detection engine (FastAPI) internally — never exposed to Web/Mobile clients. */
@@ -136,14 +171,9 @@ detectionsRouter.post("/webhook", async (req, res) => {
 
   const { cctvFeedId, buronanId, confidence, snapshotUrl, isLive } = parsed.data;
 
-  const cctvFeed = await prisma.cCTVFeed.findUnique({ where: { id: cctvFeedId } });
-  if (!cctvFeed) return res.status(404).json({ error: "CCTV feed tidak ditemukan" });
-
-  // Guards against a stale Qdrant embedding (e.g. left behind by a buronan whose deletion's
-  // Qdrant cleanup failed) matching a buronanId that no longer exists in Postgres — without this,
-  // detectionEvent.create below throws an unhandled FK violation (P2003) that crashes the process.
-  const buronanExists = await prisma.buronan.findUnique({ where: { id: buronanId }, select: { id: true } });
-  if (!buronanExists) return res.status(404).json({ error: "Buronan tidak ditemukan (kemungkinan embedding usang)" });
+  const targets = await findMatchTargets(cctvFeedId, buronanId);
+  if (!targets.cctvFeed) return res.status(404).json({ error: targets.error });
+  const { cctvFeed } = targets;
 
   const live = assessLiveness({ isLive });
   const isDevSimulation = cctvFeed.sourceType === "DEV_SIMULATION";
