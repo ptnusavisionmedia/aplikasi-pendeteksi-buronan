@@ -32,7 +32,8 @@ pnpm approve-builds --all
 # detection engine (Python, venv terpisah, Python 3.12)
 cd services/detection-engine
 py -3.12 -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.txt
+# venv lama (masih berisi onnxruntime biasa): .venv/Scripts/python.exe -m pip uninstall -y onnxruntime
+.venv/Scripts/python.exe -m pip install -r requirements.txt   # Windows: ikut memasang dukungan GPU (DirectML)
 ```
 
 ## 3. Jalankan infrastruktur (Docker)

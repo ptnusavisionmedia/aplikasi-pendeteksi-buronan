@@ -14,6 +14,10 @@ uvicorn app.main:app --reload --port 8000
 
 On startup the service ensures the Qdrant collection (`QDRANT_COLLECTION`, default `buronan_faces`) and the MinIO evidence bucket exist.
 
+## GPU or CPU
+
+At startup the face models are loaded and timed on the GPU and the CPU, and the faster one is used; no usable GPU means CPU. On Windows `requirements.txt` installs DirectML (any DirectX 12 GPU). The choice is logged and returned by `GET /internal/health`. Set `FACE_DEVICE=cpu` or `gpu` to force it, and `FACE_GPU_DEVICE_ID` if there is more than one GPU.
+
 ## Endpoints
 
 All under `/internal`, all requiring the `X-Internal-Api-Key` header:

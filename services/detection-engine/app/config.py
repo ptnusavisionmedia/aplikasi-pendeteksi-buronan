@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings
 
 
@@ -24,6 +26,11 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_secret_key: str = ""
     supabase_storage_bucket: str = "evidence"
+    # Perangkat untuk model wajah: "auto" memakai GPU bila ada dan lebih cepat daripada CPU,
+    # "cpu" selalu CPU, "gpu" memakai GPU tanpa membandingkan.
+    face_device: Literal["auto", "cpu", "gpu"] = "auto"
+    # Nomor GPU bila komputer punya lebih dari satu (0 = adapter utama).
+    face_gpu_device_id: int = 0
     cctv_capture_interval_seconds: float = 2.0
     # Number of concurrent detection workers per feed. Each worker independently pulls whatever
     # frame is freshest and processes it, so with N>1 several frames are mid-pipeline (encode ->

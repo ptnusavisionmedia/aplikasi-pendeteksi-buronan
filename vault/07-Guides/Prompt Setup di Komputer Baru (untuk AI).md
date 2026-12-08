@@ -22,7 +22,7 @@ baru. Repo sudah di-clone dan kamu sedang berada di folder root-nya.
 
 KONTEKS PROJECT
 - Monorepo pnpm: apps/api (Express + Prisma), apps/web (Next.js), apps/mobile (Flutter),
-  services/detection-engine (FastAPI + InsightFace, CPU), infra/ (Docker Compose).
+  services/detection-engine (FastAPI + InsightFace; GPU bila lebih cepat, selain itu CPU), infra/ (Docker Compose).
 - Project berjalan dalam MODE CLOUD: data ada di Supabase (Postgres + Auth + Storage),
   Upstash Redis, dan Qdrant Cloud. Yang jalan di komputer ini hanya compute: apps/api,
   detection-engine, apps/web, dan MediaMTX (Docker) untuk live streaming CCTV.

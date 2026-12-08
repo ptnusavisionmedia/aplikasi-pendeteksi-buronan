@@ -4,7 +4,11 @@ pydantic==2.9.2
 pydantic-settings==2.5.2
 qdrant-client==1.11.1
 insightface==0.7.3
-onnxruntime==1.19.2
+# Penjalan model wajah. Di Windows dipakai build DirectML (GPU AMD/Intel/NVIDIA, tetap bisa CPU).
+# Jangan pasang dua paket onnxruntime sekaligus: di venv lama jalankan dulu
+# "pip uninstall -y onnxruntime". NVIDIA di Linux: ganti dengan onnxruntime-gpu.
+onnxruntime-directml==1.19.2; sys_platform == "win32"
+onnxruntime==1.19.2; sys_platform != "win32"
 opencv-python-headless==4.10.0.84
 numpy==1.26.4
 httpx==0.27.2

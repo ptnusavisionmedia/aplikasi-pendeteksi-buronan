@@ -1,5 +1,6 @@
 """Face detection + embedding extraction, backed by InsightFace (ArcFace)."""
 
+import threading
 from typing import NamedTuple
 
 import cv2
@@ -9,8 +10,11 @@ from insightface.app.common import Face
 from insightface.utils import face_align
 
 from app.config import settings
+from app.core.device import DeviceChoice, choose_device, logger
 
-_face_app: FaceAnalysis | None = None
+_choice: DeviceChoice | None = None
+# Several detection workers ask for the models at once right after a start; load them only once.
+_load_lock = threading.Lock()
 
 # Measured in pixels of the image the camera actually sent, not of the downscaled copy that
 # detection runs on.
@@ -37,18 +41,32 @@ _FACE_REGION_PADDING = 0.5
 MAX_DETECTED_FACES = 5
 
 
+def _build_face_app(providers: list) -> FaceAnalysis:
+    # Only these two are used; buffalo_l also ships landmark and gender/age models that would
+    # otherwise run on every face for results nothing reads.
+    face_app = FaceAnalysis(name="buffalo_l", allowed_modules=["detection", "recognition"], providers=providers)
+    face_app.prepare(ctx_id=0, det_size=(640, 640))
+    return face_app
+
+
 def get_face_app() -> FaceAnalysis:
-    global _face_app
-    if _face_app is None:
-        # Only these two are used; buffalo_l also ships landmark and gender/age models that would
-        # otherwise run on every face for results nothing reads.
-        _face_app = FaceAnalysis(
-            name="buffalo_l",
-            allowed_modules=["detection", "recognition"],
-            providers=["CPUExecutionProvider"],
-        )
-        _face_app.prepare(ctx_id=0, det_size=(640, 640))
-    return _face_app
+    global _choice
+    if _choice is None:
+        with _load_lock:
+            if _choice is None:
+                choice = choose_device(_build_face_app, settings.face_device, settings.face_gpu_device_id)
+                logger.info(
+                    "Model wajah memakai %s (%s): %s", choice.device.upper(), choice.provider, choice.reason
+                )
+                _choice = choice
+    return _choice.app
+
+
+def current_device() -> dict | None:
+    """Which device the models run on, or None while they haven't been loaded yet."""
+    if _choice is None:
+        return None
+    return {"device": _choice.device, "provider": _choice.provider, "reason": _choice.reason}
 
 
 # Below this mean-luminance (0-255), a frame is dark enough that gamma brightening kicks in on

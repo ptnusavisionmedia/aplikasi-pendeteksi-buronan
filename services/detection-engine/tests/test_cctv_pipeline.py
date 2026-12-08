@@ -109,7 +109,11 @@ class ExtractEmbeddingsTest(unittest.TestCase):
         self.assertEqual(matches, [])
 
     def test_only_detection_and_recognition_models_are_loaded(self):
-        with mock.patch.object(face, "_face_app", None), mock.patch.object(face, "FaceAnalysis") as analysis:
+        with (
+            mock.patch.object(face, "_choice", None),
+            mock.patch.object(face.settings, "face_device", "cpu"),
+            mock.patch.object(face, "FaceAnalysis") as analysis,
+        ):
             face.get_face_app()
 
         self.assertEqual(analysis.call_args.kwargs["allowed_modules"], ["detection", "recognition"])

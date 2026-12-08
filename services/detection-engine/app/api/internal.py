@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
 from app.config import settings
-from app.core.face import LowQualityFaceError, NoFaceDetectedError, extract_embedding
+from app.core.face import LowQualityFaceError, NoFaceDetectedError, current_device, extract_embedding
 from app.services.cctv_stream import check_feed, get_latest_detections, start_feed, stop_feed
 from app.services.qdrant_client import delete_points, search_face, upsert_face
 
@@ -167,4 +167,4 @@ async def cctv_live_detection(feed_id: str):
 
 @router.get("/health")
 async def health():
-    return {"ok": True}
+    return {"ok": True, "faceDevice": current_device()}
