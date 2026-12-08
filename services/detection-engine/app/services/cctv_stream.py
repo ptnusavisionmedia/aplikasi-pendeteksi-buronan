@@ -98,7 +98,7 @@ def _update_dwell_tracking(feed_id: str, matches: list[dict], now: float) -> Non
 _running_tasks: dict[str, asyncio.Task] = {}
 _grabbers: dict[str, "_FrameGrabber"] = {}
 
-# Latest faces seen per feed (up to MAX_DETECTED_FACES), for the live bbox overlay (Mode Fokus) —
+# Latest faces seen per feed (up to max_faces_per_frame()), for the live bbox overlay (Mode Fokus) —
 # independent of whether any of them was confident enough to get written to the database. Cleared
 # whenever a capture tick sees no face, so the overlay disappears instead of showing a stale box.
 _latest_detection: dict[str, list[dict]] = {}

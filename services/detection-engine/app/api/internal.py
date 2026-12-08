@@ -144,7 +144,7 @@ class LiveDetectionResponse(BaseModel):
 @router.post("/cctv-feeds/{feed_id}/live-detection", response_model=LiveDetectionResponse)
 async def cctv_live_detection(feed_id: str):
     """Polled by the dashboard's Mode Fokus view (~1x/sec) to draw a confidence bounding box per
-    face in frame (up to MAX_DETECTED_FACES). Reflects the capture loop's own periodic frame
+    face in frame (up to max_faces_per_frame()). Reflects the capture loop's own periodic frame
     grab, not the exact instant shown in the HLS player — the two run as separate pulls from the
     camera, so there's a small, expected lag."""
     detections = get_latest_detections(feed_id)

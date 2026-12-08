@@ -81,14 +81,24 @@ class ExtractEmbeddingsTest(unittest.TestCase):
         self.assertEqual(matches, [])
         self.assertEqual(recognition.regions, [])
 
-    def test_only_the_five_largest_faces_are_embedded(self):
+    def test_only_the_five_largest_faces_are_embedded_on_cpu(self):
         boxes = [(i * 250, 100, i * 250 + 90 + i * 10, 220) for i in range(7)]
 
-        matches, _, recognition = self.run_pipeline(noise(1920, 1080), boxes)
+        with mock.patch.object(face, "_choice", SimpleNamespace(device="cpu")):
+            matches, _, recognition = self.run_pipeline(noise(1920, 1080), boxes)
 
-        self.assertEqual(len(recognition.regions), face.MAX_DETECTED_FACES)
+        self.assertEqual(len(recognition.regions), face.MAX_FACES_CPU)
         widths = [round(m.bbox[2] - m.bbox[0]) for m in matches]
         self.assertEqual(widths, [150, 140, 130, 120, 110])
+
+    def test_gpu_embeds_up_to_twenty_faces(self):
+        boxes = [(x * 200, y * 200, x * 200 + 100, y * 200 + 130) for y in range(3) for x in range(8)]
+
+        with mock.patch.object(face, "_choice", SimpleNamespace(device="gpu")):
+            matches, _, _ = self.run_pipeline(noise(1920, 1080), boxes)
+
+        self.assertEqual(len(boxes), 24)
+        self.assertEqual(len(matches), 20)
 
     def test_face_touching_the_frame_edge(self):
         matches, _, _ = self.run_pipeline(noise(1280, 720), [(-10, -5, 110, 130)])

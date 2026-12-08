@@ -34,11 +34,12 @@ _FACE_BLUR_VARIANCE_THRESHOLD = 25.0
 # original frame — enough that alignment never reaches outside the cut-out.
 _FACE_REGION_PADDING = 0.5
 
-# Caps how many simultaneous faces one CCTV frame reports — a crowded frame (station, market)
-# can have dozens of incidental faces, and running embedding + a Qdrant search on every one of
-# them per frame would scale worker cost linearly with crowd size. 5 covers the realistic case
-# this app targets (a few people in frame of a fixed camera) without that blow-up.
-MAX_DETECTED_FACES = 5
+# Caps how many simultaneous faces one CCTV frame is matched for — every extra face costs an
+# embedding and a Qdrant search, so the cap follows what the device running the models can carry.
+# Measured on an RX 580, a frame with 24 faces matched took 361 ms; on a CPU each face costs far
+# more, so a crowd there would stall the feed.
+MAX_FACES_GPU = 20
+MAX_FACES_CPU = 5
 
 
 def _build_face_app(providers: list) -> FaceAnalysis:
@@ -67,6 +68,10 @@ def current_device() -> dict | None:
     if _choice is None:
         return None
     return {"device": _choice.device, "provider": _choice.provider, "reason": _choice.reason}
+
+
+def max_faces_per_frame() -> int:
+    return MAX_FACES_GPU if _choice is not None and _choice.device == "gpu" else MAX_FACES_CPU
 
 
 # Below this mean-luminance (0-255), a frame is dark enough that gamma brightening kicks in on
@@ -181,7 +186,7 @@ def _is_too_blurry(aligned_face: np.ndarray) -> bool:
 
 def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
     """Live-CCTV counterpart to extract_embedding(): returns every face in the frame worth
-    matching (up to MAX_DETECTED_FACES, largest first), instead of only the single most
+    matching (up to max_faces_per_frame(), largest first), instead of only the single most
     prominent one. Used by the capture loop so a frame with several people in it reports a
     box + match per person rather than collapsing them into one.
 
@@ -208,10 +213,11 @@ def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
     large_enough.sort(key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1]), reverse=True)
 
     recognition = face_app.models["recognition"]
+    limit = max_faces_per_frame()
     matches: list[FaceMatch] = []
     skipped_blurry = False
     for i in large_enough:
-        if len(matches) == MAX_DETECTED_FACES:
+        if len(matches) == limit:
             break
         region, origin = _cut_face_region(frame, boxes[i])
         region = _normalize_lighting(region)
