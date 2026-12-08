@@ -86,7 +86,9 @@ buronanRouter.get("/", requireAuth, async (req, res) => {
   const [buronan, total] = await Promise.all([
     prisma.buronan.findMany({
       where,
-      include: { fotos: { where: { isPrimary: true }, take: 1 } },
+      // Foto utama didahulukan, bukan disyaratkan: kalau foto pertama ditolak saat pendaftaran,
+      // foto yang diterima lewat /foto/bulk tidak satu pun bertanda utama.
+      include: { fotos: { orderBy: { isPrimary: "desc" }, take: 1 } },
       orderBy: { createdAt: "desc" },
       skip: pagination.skip,
       take: pagination.take,

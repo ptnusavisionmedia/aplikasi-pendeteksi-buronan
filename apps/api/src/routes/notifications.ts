@@ -29,7 +29,7 @@ notificationsRouter.get("/", requireAuth, async (req, res) => {
       where,
       include: {
         detectionEvent: { include: { buronan: true, cctvFeed: { select: CCTV_FEED_PUBLIC_SELECT } } },
-        buronan: { include: { fotos: { where: { isPrimary: true }, take: 1 } } },
+        buronan: { include: { fotos: { orderBy: { isPrimary: "desc" }, take: 1 } } },
         beritaAcara: true,
       },
       orderBy: { createdAt: "desc" },
