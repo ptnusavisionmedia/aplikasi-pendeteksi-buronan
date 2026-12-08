@@ -42,19 +42,6 @@ _check_executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="cctv-ch
 # that happens to use run_in_executor(None, ...).
 _detection_executor = ThreadPoolExecutor(max_workers=32, thread_name_prefix="cctv-detect")
 
-# Live frames are detected at this resolution cap (longest side, px) regardless of the camera's
-# native resolution (e.g. 1920x1080) — face embedding accuracy doesn't need full-res input, and
-# running CLAHE+ArcFace on a smaller image is the single biggest lever on per-frame latency.
-# Evidence snapshots (upload_snapshot) still use the original full-res frame; only the detection
-# path downscales.
-_DETECTION_MAX_DIM = 960
-
-# Laplacian-variance threshold below which a frame is treated as too blurry/motion-smeared to
-# trust a face match from (fast pan, focus hunting, compression artifacts on a bad link) — skipped
-# entirely rather than risking a confident-looking match on a blurred face. Conservative on purpose
-# so a normally-sharp feed essentially never trips it; tune per-camera later if needed.
-_BLUR_VARIANCE_THRESHOLD = 25.0
-
 # Consecutive capture ticks a (feed, buronan) match must persist at >= report threshold before
 # it's treated as "reportable" at all (webhook/evidence/notification) — a single-frame blip (motion
 # blur ghosting, a near-duplicate stranger, a transient Qdrant near-match) no longer creates a
@@ -404,25 +391,6 @@ async def _detection_worker(feed_id: str, grabber: "_FrameGrabber") -> None:
             await asyncio.sleep(_ERROR_BACKOFF_SECONDS)
 
 
-def _downscale_for_detection(frame):
-    """Shrinks `frame` so its longest side is at most _DETECTION_MAX_DIM, preserving aspect
-    ratio (so bbox coordinates normalized against the downscaled image's own width/height still
-    land in the same 0..1 fraction of the original frame). Returns the frame unchanged if it's
-    already at or below the cap."""
-    height, width = frame.shape[:2]
-    longest = max(height, width)
-    if longest <= _DETECTION_MAX_DIM:
-        return frame
-    scale = _DETECTION_MAX_DIM / longest
-    return cv2.resize(frame, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
-
-
-def _is_too_blurry(frame) -> bool:
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    variance = cv2.Laplacian(gray, cv2.CV_64F).var()
-    return variance < _BLUR_VARIANCE_THRESHOLD
-
-
 def _encode_full_res(frame) -> bytes:
     ok, jpeg = cv2.imencode(".jpg", frame)
     if not ok:
@@ -430,31 +398,15 @@ def _encode_full_res(frame) -> bytes:
     return jpeg.tobytes()
 
 
-def _prepare_detection_frame(frame):
-    """Runs on the detection executor: downscale -> blur check -> JPEG-encode the downscaled
-    frame, all in one executor hop instead of three. Returns None when the frame is too blurry
-    to bother detecting on."""
-    small = _downscale_for_detection(frame)
-    if _is_too_blurry(small):
-        return None
-    ok, jpeg = cv2.imencode(".jpg", small)
-    if not ok:
-        return None
-    height, width = small.shape[:2]
-    return jpeg.tobytes(), width, height
-
-
 async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
     loop = asyncio.get_running_loop()
 
-    prepared = await loop.run_in_executor(_detection_executor, _prepare_detection_frame, frame)
-    if prepared is None:
-        # Either too blurry to trust, or encoding failed — leave the overlay as-is (don't clear
-        # it on a single bad frame) and let the next worker/tick try again.
+    faces = await loop.run_in_executor(_detection_executor, extract_embeddings, frame)
+    if faces is None:
+        # Every face was too blurry to judge — leave the overlay as-is (don't clear it on a
+        # single bad frame) and let the next worker/tick try again.
         return
-    detect_jpeg_bytes, frame_width, frame_height = prepared
-
-    faces = await loop.run_in_executor(_detection_executor, extract_embeddings, detect_jpeg_bytes)
+    frame_height, frame_width = frame.shape[:2]
     if not faces:
         # Only clear the overlay if this is the newest frame processed so far for this feed —
         # otherwise a faster worker on an older, face-less frame could blank out a fresher
@@ -506,9 +458,17 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
     # Multi-frame voting: a (feed, buronan) pair only becomes reportable once it's shown up at
     # >= report threshold for _VOTES_REQUIRED consecutive ticks — a single blip (motion-blur
     # ghosting, a momentary near-duplicate stranger) no longer creates a database row by itself.
+    # One vote per buronan per frame (its best face): two faces in the same frame resembling the
+    # same person must not count as two consecutive sightings.
+    best_per_buronan: dict[str, dict] = {}
+    for match in candidates:
+        best = best_per_buronan.get(match["buronan_id"])
+        if best is None or match["confidence"] > best["confidence"]:
+            best_per_buronan[match["buronan_id"]] = match
+
     seen_pairs = set()
     reportable = []
-    for match in candidates:
+    for match in best_per_buronan.values():
         pair = (feed_id, match["buronan_id"])
         seen_pairs.add(pair)
         streak = _vote_counts[pair] = _vote_counts.get(pair, 0) + 1

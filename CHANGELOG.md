@@ -7,6 +7,15 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 
 ## [Unreleased]
 
+### Changed (deteksi CCTV — 2026-12-08)
+- **Wajah dikenali dari frame asli kamera** (`services/detection-engine/app/core/face.py`): deteksi tetap pada
+  salinan 960 px, tetapi batas lebar wajah 80 px diukur pada gambar asli dan pengenalan memakai potongan asli.
+  Cek buram kini per wajah, hanya model deteksi + pengenalan yang dimuat, dan frame tidak lagi diubah ke JPEG
+  sebelum diproses.
+- **Satu buronan paling banyak satu suara per frame**, sehingga dua wajah mirip dalam satu gambar tidak lagi
+  langsung memenuhi syarat lapor.
+- Pengujian baru: `.venv/Scripts/python.exe -m unittest discover tests` di `services/detection-engine`.
+
 ### Added (PRD v3 — 2026-12-06)
 - **Dual-mode instalasi lokal/cloud dari source code yang sama.** `STORAGE_DRIVER=minio|supabase` dan
   `AUTH_PROVIDER=local|supabase` di `apps/api`; `QDRANT_API_KEY` + `STORAGE_DRIVER` di
