@@ -56,8 +56,8 @@ apps/web (Next.js)        apps/mobile (Flutter)
 1. Petugas daftarkan feed: `POST /cctv-feeds` (Express) → simpan metadata → panggil FastAPI `POST /internal/cctv-feeds/{id}/start`.
 2. FastAPI jalankan `asyncio.Task` per feed (`start_feed()`) — loop `cv2.VideoCapture(rtsp_url)` ambil frame setiap `CCTV_CAPTURE_INTERVAL_SECONDS` detik (jalan di executor terpisah agar tidak blok event loop).
 3. Tiap frame: `_process_frame()` → ekstrak embedding → `search_face()` di Qdrant (top-5 kandidat).
-4. Kalau `best.score >= MATCH_THRESHOLD` (default 0.85): upload snapshot ke MinIO, lalu **callback** ke Express: `POST /detections/webhook` dengan header `X-Internal-Api-Key`.
-5. Express (`detections.ts`): buat `DetectionEvent` (status `CONFIRMED` kalau ≥ threshold, `LOW_CONFIDENCE` kalau di bawah), buat `Evidence` (dengan `retentionUntil` 90 hari dari `evidenceRetentionDate()`), lalu `enqueueNotificationJob()` ke BullMQ.
+4. Kalau kecocokan lolos ambang lapor dan voting beberapa frame: tanya Express dulu lewat `POST /detections/webhook/precheck` apakah kecocokan ini akan disimpan. Hanya kalau jawabannya ya, snapshot diunggah ke storage lalu **callback** `POST /detections/webhook`. Keduanya memakai header `X-Internal-Api-Key`.
+5. Express (`detections.ts`): kalau skor ≥ ambang deteksi di halaman Pengaturan, buat `DetectionEvent` berstatus `CONFIRMED` dan `Evidence` (dengan `retentionUntil` 90 hari dari `evidenceRetentionDate()`), lalu `enqueueNotificationJob()` ke BullMQ. Di bawah ambang tidak ada yang disimpan.
 6. Worker BullMQ (`apps/api/src/jobs/notification-worker.ts`) ambil job → cari semua `User` dengan `wilayahScope` yang cocok dengan lokasi CCTV → buat `Notification` per user → (TODO: integrasi FCM asli, saat ini hanya log `[push] -> ...`).
 7. Web/Mobile polling/lihat `GET /notifications` untuk menampilkan notifikasi ke user.
 
