@@ -121,7 +121,7 @@ class VotingTest(unittest.IsolatedAsyncioTestCase):
             cctv_stream._vote_counts,
             cctv_stream._latest_detection,
             cctv_stream._latest_detection_frame_ts,
-            cctv_stream._last_reported_at,
+            cctv_stream._last_declined,
             cctv_stream._dwell_tracking,
         ):
             state.clear()
@@ -137,6 +137,9 @@ class VotingTest(unittest.IsolatedAsyncioTestCase):
                 return False
 
             async def post(self, url, **kwargs):
+                if url.endswith("/precheck"):  # apps/api keeps matches from its threshold up
+                    accept = kwargs["json"]["confidence"] >= 0.7
+                    return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"accept": accept})
                 reports.append(kwargs["json"])
 
         self.faces = []
@@ -145,7 +148,6 @@ class VotingTest(unittest.IsolatedAsyncioTestCase):
             ("extract_embeddings", lambda frame: self.faces),
             ("search_face", self.search),
             ("get_report_threshold", lambda: 0.5),
-            ("get_match_threshold", lambda: 0.7),
             ("upload_snapshot", lambda jpeg: "http://storage/snapshot.jpg"),
         ):
             patcher = mock.patch.object(cctv_stream, target, replacement)

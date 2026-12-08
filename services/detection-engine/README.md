@@ -24,4 +24,4 @@ All under `/internal`, all requiring the `X-Internal-Api-Key` header:
 - `POST /internal/cctv-feeds/{id}/stop` — stops the capture loop.
 - `GET /internal/health` — health check.
 
-The CCTV capture loop (`app/services/cctv_stream.py`) grabs a frame every `CCTV_CAPTURE_INTERVAL_SECONDS`, and on a match ≥ `MATCH_THRESHOLD` uploads the snapshot to MinIO and calls the Express webhook (`EXPRESS_WEBHOOK_URL`) with the match.
+The CCTV capture loop (`app/services/cctv_stream.py`) takes the freshest frame of each feed. When a face stays above the report threshold for consecutive frames, the loop first asks `apps/api` whether the match would be stored (`POST EXPRESS_WEBHOOK_URL/precheck`). Only on a yes does it upload the snapshot and call the webhook (`EXPRESS_WEBHOOK_URL`). The confirmed-match threshold lives in `apps/api` (Pengaturan page), not here.

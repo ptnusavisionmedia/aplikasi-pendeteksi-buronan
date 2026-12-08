@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { requireRole } from "../middleware/rbac";
 import { writeAuditLog } from "../services/audit-log";
+import { CCTV_FEED_PUBLIC_SELECT } from "../services/cctv-feed-view";
 import { prisma } from "../services/prisma";
 import { uploadEvidenceFile } from "../services/storage";
 
@@ -49,7 +50,7 @@ appealsRouter.post("/", appealRateLimit, upload.single("bukti"), async (req, res
 appealsRouter.get("/", requireAuth, requireRole("ADMIN"), async (_req, res) => {
   const appeals = await prisma.appeal.findMany({
     where: { status: "MENUNGGU" },
-    include: { detectionEvent: { include: { buronan: true, cctvFeed: true } } },
+    include: { detectionEvent: { include: { buronan: true, cctvFeed: { select: CCTV_FEED_PUBLIC_SELECT } } } },
     orderBy: { createdAt: "asc" },
   });
   res.json(appeals);

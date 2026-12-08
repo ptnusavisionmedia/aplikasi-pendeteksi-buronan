@@ -14,7 +14,7 @@ import httpx
 
 from app.config import settings
 from app.core.face import extract_embeddings
-from app.services.settings_sync import get_match_threshold, get_report_threshold
+from app.services.settings_sync import get_report_threshold
 from app.services.qdrant_client import search_face
 from app.services.storage import upload_snapshot
 
@@ -109,9 +109,25 @@ _latest_detection: dict[str, list[dict]] = {}
 # newer one.
 _latest_detection_frame_ts: dict[str, float] = {}
 
-# Last time a given (feed, buronan) pair was reported to the webhook below match_threshold, so one
-# lingering face doesn't write a new LOW_CONFIDENCE/PENDING_CONFIRMATION row every capture tick.
-_last_reported_at: dict[tuple[str, str], float] = {}
+# (time, score) of the last match apps/api declined to keep, per (feed, buronan) — so a lingering
+# look-alike below the confirmed threshold isn't asked about again on every capture tick.
+_last_declined: dict[tuple[str, str], tuple[float, float]] = {}
+
+
+async def _api_will_keep(client: httpx.AsyncClient, match: dict) -> bool:
+    """Asks apps/api whether the webhook would store this match, before any photo is uploaded.
+
+    Only apps/api knows the answer: the admin-editable threshold as it is right now, and whether
+    the feed and buronan still exist. Raises when apps/api can't be asked, so nothing is uploaded.
+    """
+    response = await client.post(
+        f"{settings.express_webhook_url}/precheck",
+        headers={"X-Internal-Api-Key": settings.internal_api_key},
+        json=match,
+        timeout=10.0,
+    )
+    response.raise_for_status()
+    return response.json()["accept"] is True
 
 
 def get_latest_detections(feed_id: str) -> list[dict] | None:
@@ -164,6 +180,8 @@ async def stop_feed(feed_id: str) -> None:
     _latest_detection_frame_ts.pop(feed_id, None)
     for key in [k for k in _vote_counts if k[0] == feed_id]:
         del _vote_counts[key]
+    for key in [k for k in _last_declined if k[0] == feed_id]:
+        del _last_declined[key]
     _dwell_tracking.pop(feed_id, None)
     _error_log_state.pop(feed_id, None)
 
@@ -486,15 +504,17 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
         for match in reportable:
             buronan_id = match["buronan_id"]
             score = match["confidence"]
+            report = {"cctvFeedId": feed_id, "buronanId": buronan_id, "confidence": score}
 
-            # A confirmed-tier match (>= apps/api's configurable cutoff) always reports
-            # immediately; anything between the report floor and that cutoff is throttled so one
-            # lingering face doesn't spam LOW_CONFIDENCE/PENDING_CONFIRMATION rows every tick.
+            # A match apps/api just declined is only asked about again once the cooldown has
+            # passed, or straight away if the face now scores higher than the declined attempt.
             report_key = (feed_id, buronan_id)
-            if score < get_match_threshold():
-                last = _last_reported_at.get(report_key)
-                if last is not None and now - last < settings.cctv_report_cooldown_seconds:
-                    continue
+            declined = _last_declined.get(report_key)
+            if declined and now - declined[0] < settings.cctv_report_cooldown_seconds and score <= declined[1]:
+                continue
+            if not await _api_will_keep(client, report):
+                _last_declined[report_key] = (now, score)
+                continue
 
             if snapshot_url is None:
                 # Evidence snapshot uses the original full-resolution frame, not the downscaled
@@ -505,15 +525,6 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
             await client.post(
                 settings.express_webhook_url,
                 headers={"X-Internal-Api-Key": settings.internal_api_key},
-                json={
-                    "cctvFeedId": feed_id,
-                    "buronanId": buronan_id,
-                    "confidence": score,
-                    "snapshotUrl": snapshot_url,
-                },
+                json={**report, "snapshotUrl": snapshot_url},
                 timeout=10.0,
             )
-            # Only start the cooldown once the report actually reached the API. Setting it before
-            # the upload/webhook meant a failed attempt still muted this match for the whole
-            # cooldown window, so the detection was lost instead of retried on the next tick.
-            _last_reported_at[report_key] = now

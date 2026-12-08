@@ -56,22 +56,28 @@ services:
   # path per CCTV feed via the API port (9997); the web <video> player fetches HLS segments
   # from the HLS port (8888). sourceOnDemand (set per-path, not here) means MediaMTX only
   # pulls from the camera while someone is actually watching.
+  #
+  # The API port is published on this machine's loopback only, and needs the credentials below.
+  # To change them, set MEDIAMTX_API_USER / MEDIAMTX_API_PASSWORD both in infra/.env (read by
+  # docker compose) and in apps/api/.env.
   mediamtx:
     image: bluenviron/mediamtx:latest
     restart: unless-stopped
-    volumes:
-      - ./mediamtx.yml:/mediamtx.yml:ro
     environment:
+      MTX_AUTHINTERNALUSERS_1_USER: ${MEDIAMTX_API_USER:-sigap-api}
+      MTX_AUTHINTERNALUSERS_1_PASS: ${MEDIAMTX_API_PASSWORD:-buronan_dev_password}
       # Alamat komputer ini yang dipakai browser untuk menerima video WebRTC (IP LAN, IP Tailscale),
       # dipisah koma. Diisi per komputer di infra/.env — lihat infra/.env.example.
       MTX_WEBRTCADDITIONALHOSTS: ${MEDIAMTX_ADDITIONAL_HOSTS:-127.0.0.1}
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
     ports:
       - "8554:8554"
       - "8888:8888"
       - "8889:8889"
       # Media WebRTC lewat sini; 8889 hanya jabat tangan. Tanpa port ini video selalu jatuh ke HLS.
       - "8189:8189/udp"
-      # API pengaturan MediaMTX tanpa kata sandi, jadi hanya boleh dari komputer ini (apps/api).
+      # API pengaturan MediaMTX: hanya dari komputer ini (apps/api), tetap memakai kata sandi.
       - "127.0.0.1:9997:9997"
 
 volumes:

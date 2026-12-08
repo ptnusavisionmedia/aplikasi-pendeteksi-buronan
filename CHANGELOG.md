@@ -31,6 +31,15 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
   dihapus dari otorisasi; 2FA wajib untuk semua Admin; dashboard web khusus Admin.
 - `POST /auth/login` untuk Admin kini menyertakan `requiresOtpSetup` dan `otpSetup` (aditif).
 
+### Security (2026-12-08)
+- **`urlStream` kamera (berisi sandi) hanya dikirim ke `ADMIN`.** Endpoint lain yang menyertakan data kamera
+  hanya mengirim kolom publik.
+- **Snapshot CCTV diunggah hanya kalau API akan menyimpannya** (endpoint baru
+  `POST /detections/webhook/precheck`). Restart API dan detection engine bersamaan.
+- **API konfigurasi MediaMTX kini memakai kredensial** dan port 9997 hanya terbuka di komputer itu sendiri;
+  publish tanpa login terbatas pada path `webcam*`. Buat ulang container: `docker compose -f
+  infra/docker-compose.yml up -d mediamtx`. Ganti `MEDIAMTX_API_PASSWORD` sebelum menyambungkan kamera asli.
+
 ### Fixed
 - **Deteksi CCTV live bisa mati diam-diam dan tidak bisa diaktifkan ulang** (`services/detection-engine/app/services/cctv_stream.py`).
   Worker deteksi tidak menangani error, jadi satu kegagalan (timeout Qdrant Cloud, upload Supabase,

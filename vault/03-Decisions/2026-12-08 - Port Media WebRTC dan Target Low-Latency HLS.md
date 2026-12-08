@@ -30,7 +30,7 @@ Opsi 1. Alamat komputer diisi per mesin di `infra/.env` (`MEDIAMTX_ADDITIONAL_HO
 ## Konsekuensi
 - IP komputer berubah (DHCP) berarti `infra/.env` harus diperbarui dan MediaMTX dijalankan ulang.
 - HLS cadangan bisa lebih mudah tersendat di jaringan lemah.
-- API MediaMTX (port 9997, tanpa kata sandi) sekarang hanya diterbitkan ke `127.0.0.1`. `apps/api` tetap menjangkaunya lewat `localhost`.
+- API MediaMTX (port 9997) sekarang hanya diterbitkan ke `127.0.0.1` dan memakai kata sandi (lihat [[2026-12-08 - Penutupan Celah URL Kamera, Foto Tertinggal, dan API MediaMTX]]).
 - **Firewall belum dipersempit.** Di komputer server, aturan Windows untuk `com.docker.backend.exe` saat ini mengizinkan semua port dari mana saja (profil Private dan Public). Yang disarankan: hanya TCP 8888/8889 dan UDP 8189, dari jaringan lokal dan Tailscale. Butuh izin admin.
 
 ## Uji ulang (2026-12-08, container sementara dengan port lain, konfigurasi sama)

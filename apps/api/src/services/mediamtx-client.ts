@@ -19,7 +19,8 @@ export async function ensureLivePath(feedId: string, rtspUrl: string): Promise<v
     );
   }
 
-  const headers = { "Content-Type": "application/json" };
+  const credentials = Buffer.from(`${env.mediamtx.apiUser}:${env.mediamtx.apiPassword}`).toString("base64");
+  const headers = { "Content-Type": "application/json", Authorization: `Basic ${credentials}` };
   const body = JSON.stringify({ source: rtspUrl, sourceOnDemand: true });
   // Without a bound here, a MediaMTX instance that's slow/wedged (e.g. still validating its
   // whole path config from a previous call) hangs this fetch forever — and every caller of
@@ -39,6 +40,11 @@ export async function ensureLivePath(feedId: string, rtspUrl: string): Promise<v
     throw new Error(`Gagal menghubungi MediaMTX — tidak merespons dalam 8 detik (${err instanceof Error ? err.message : err})`);
   }
   if (addRes.ok) return;
+  if (addRes.status === 401) {
+    throw new Error(
+      "MediaMTX menolak kredensial API — samakan MEDIAMTX_API_USER/MEDIAMTX_API_PASSWORD di apps/api/.env dan infra/.env, lalu jalankan ulang container mediamtx"
+    );
+  }
 
   if (addRes.status === 400) {
     let patchRes: Response;

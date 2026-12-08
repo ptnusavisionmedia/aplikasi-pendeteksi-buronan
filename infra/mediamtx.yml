@@ -1,8 +1,6 @@
-# Dev-only MediaMTX config for the web dashboard's "Mode Fokus" live CCTV view.
-# Grants the anonymous "any" user every permission, including the config/API
-# actions apps/api needs to register a per-feed RTSP->HLS path at runtime
-# (POST /v3/config/paths/add/{feedId}). Fine for local dev behind
-# docker-compose; a production deployment should set real credentials here.
+# MediaMTX relay for the live CCTV view. Watching needs no login; the config API, which apps/api
+# uses to register a per-feed RTSP->HLS path at runtime (POST /v3/config/paths/add/{feedId}), does.
+# See authInternalUsers below.
 api: yes
 apiAddress: :9997
 hls: yes
@@ -21,16 +19,23 @@ webrtc: yes
 webrtcAddress: :8889
 
 authInternalUsers:
+  # [0] Anyone, no login: watching only (web, mobile, detection-engine).
   - user: any
     pass:
     ips: []
     permissions:
-      - action: publish
       - action: read
-      - action: playback
+      # Publishing is limited to paths starting with "webcam", for the webcam-as-CCTV trick in
+      # vault/07-Guides/Tips dan Trik Pemakaian Aplikasi.md. Camera paths can't be published to.
+      - action: publish
+        path: "~^webcam"
+  # [1] apps/api. docker-compose overrides user/pass through MTX_AUTHINTERNALUSERS_1_*, so keep
+  # this entry second. Whoever holds it can repoint any camera path or change the server config.
+  - user: sigap-api
+    pass: buronan_dev_password
+    ips: []
+    permissions:
       - action: api
-      - action: metrics
-      - action: pprof
 
 paths:
   all_others:
