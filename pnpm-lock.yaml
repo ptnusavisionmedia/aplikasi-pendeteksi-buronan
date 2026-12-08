@@ -186,6 +186,9 @@ importers:
       express:
         specifier: ^4.21.0
         version: 4.22.3(supports-color@7.2.0)
+      express-async-errors:
+        specifier: ^3.1.1
+        version: 3.1.1(express@4.22.3(supports-color@7.2.0))
       express-rate-limit:
         specifier: ^7.4.0
         version: 7.5.1(express@4.22.3(supports-color@7.2.0))
@@ -2005,6 +2008,11 @@ packages:
 
   eventemitter3@5.0.4:
     resolution: {integrity: sha512-mlsTRyGaPBjPedk6Bvw+aqbsXDtoAyAzm5MO7JgU+yVRyMQ5O8bD4Kcci7BS85f93veegeCPkL8R4GLClnjLFw==}
+
+  express-async-errors@3.1.1:
+    resolution: {integrity: sha512-h6aK1da4tpqWSbyCa3FxB/V6Ehd4EEB15zyQq9qe75OZBp0krinNKuH4rAY+S/U/2I36vdLAUFSjQJ+TFmODng==}
+    peerDependencies:
+      express: ^4.16.2
 
   express-rate-limit@7.5.1:
     resolution: {integrity: sha512-7iN8iPMDzOMHPUYllBEsQdWVB6fPDMPqwjBaFrgr4Jgr/+okjvzAy+UHlYYL/Vs0OsOrMkwS6PJDkFlJwoxUnw==}
@@ -5301,6 +5309,10 @@ snapshots:
   etag@1.8.1: {}
 
   eventemitter3@5.0.4: {}
+
+  express-async-errors@3.1.1(express@4.22.3(supports-color@7.2.0)):
+    dependencies:
+      express: 4.22.3(supports-color@7.2.0)
 
   express-rate-limit@7.5.1(express@4.22.3(supports-color@7.2.0)):
     dependencies:

@@ -1,3 +1,5 @@
+// Harus diimpor sebelum rute: Express 4 tidak meneruskan promise yang gagal ke penangkap error.
+import "express-async-errors";
 import cors from "cors";
 import express from "express";
 import { adminRouter } from "./routes/admin";
@@ -14,6 +16,7 @@ import { notificationsRouter } from "./routes/notifications";
 import { reportsRouter } from "./routes/reports";
 import { searchRouter } from "./routes/search";
 import { settingsRouter } from "./routes/settings";
+import { errorHandler } from "./services/error-handler";
 
 export const app = express();
 
@@ -37,7 +40,4 @@ app.use("/search", searchRouter);
 app.use("/berita-acara", beritaAcaraRouter);
 app.use("/evidence", evidenceRouter);
 
-app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error(err);
-  res.status(500).json({ error: "Internal server error" });
-});
+app.use(errorHandler);
