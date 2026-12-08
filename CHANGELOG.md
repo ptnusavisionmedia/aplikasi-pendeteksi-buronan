@@ -7,6 +7,12 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 
 ## [Unreleased]
 
+### Added (akses lewat Tailscale dan mobile — 2026-12-08)
+- `scripts/nyalakan-server.ps1` menyalakan video, mesin deteksi, dan API; `scripts/bangun-apk.ps1`
+  membangun APK dengan alamat server dari `PUBLIC_API_URL`.
+- Mobile: Admin yang belum mengaktifkan 2FA kini mendapat kuncinya di layar OTP (sebelumnya hanya web), dan
+  server yang tak terjangkau tidak lagi tampil sebagai "Email atau password salah". Belum dikompilasi.
+
 ### Changed (deteksi CCTV — 2026-12-08)
 - **Wajah dikenali dari frame asli kamera** (`services/detection-engine/app/core/face.py`): deteksi tetap pada
   salinan 960 px, tetapi batas lebar wajah 80 px diukur pada gambar asli dan pengenalan memakai potongan asli.
