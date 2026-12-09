@@ -27,3 +27,7 @@ backups/
 
 # Model ONNX besar — unduh ulang menurut services/detection-engine/models/README.md
 services/detection-engine/models/*.onnx
+
+# Foto uji pribadi di akar repo dan status editor Obsidian (repo publik) — hanya lokal
+/assets/
+/vault/.obsidian/
