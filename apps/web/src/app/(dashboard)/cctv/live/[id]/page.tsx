@@ -26,7 +26,9 @@ interface LiveDetection {
   faces: DetectedFace[];
 }
 
-const STALE_DETECTION_SECONDS = 8; // a couple missed capture ticks (~2s each) — camera loop likely stopped
+// Same cutoff and reason as apps/web/src/lib/use-live-detection.ts: a box this old no longer says
+// where anyone is.
+const STALE_DETECTION_SECONDS = 3;
 
 /** Green < reportThreshold, yellow reportThreshold-matchThreshold, red >= matchThreshold — the
  * same cutoffs (admin-editable in Pengaturan, SystemSetting.detectionMatchThreshold /
@@ -368,15 +370,22 @@ export default function CctvFocusPage() {
   useEffect(() => {
     if (status !== "live" || !id) return;
     let cancelled = false;
+    // Overlapping polls can answer out of order; a late answer must not move the boxes back.
+    let lastSent = 0;
+    let lastShown = 0;
 
     async function poll() {
+      const request = ++lastSent;
       try {
         const { data } = await apiClient.get<LiveDetection>(`/cctv-feeds/${id}/live-detection`);
-        if (cancelled) return;
+        if (cancelled || request < lastShown) return;
+        lastShown = request;
         const freshFaces = data.active ? data.faces.filter((f) => f.ageSeconds <= STALE_DETECTION_SECONDS) : [];
         setDetection({ active: freshFaces.length > 0, faces: freshFaces });
       } catch {
-        if (!cancelled) setDetection(null);
+        if (cancelled || request < lastShown) return;
+        lastShown = request;
+        setDetection(null);
       }
     }
 
