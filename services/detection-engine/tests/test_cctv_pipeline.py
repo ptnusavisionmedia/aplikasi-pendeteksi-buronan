@@ -8,6 +8,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import cv2
 import numpy as np
 from insightface.utils.face_align import arcface_dst
 
@@ -76,10 +77,26 @@ class ExtractEmbeddingsTest(unittest.TestCase):
         self.assertTrue((recognition.landmarks[0] <= [width, height]).all())
 
     def test_too_small_faces_never_reach_recognition(self):
-        matches, _, recognition = self.run_pipeline(noise(1920, 1080), [(800, 400, 870, 480)])
+        matches, _, recognition = self.run_pipeline(noise(1920, 1080), [(800, 400, 840, 450)])
 
         self.assertEqual(matches, [])
         self.assertEqual(recognition.regions, [])
+
+    def test_a_fifty_pixel_face_is_matched(self):
+        matches, _, _ = self.run_pipeline(noise(1920, 1080), [(800, 400, 850, 460)])
+
+        self.assertEqual(len(matches), 1)
+
+    def test_enrolment_photos_keep_the_stricter_size_limit(self):
+        found = mock.Mock()
+        found.bbox = np.array([100, 100, 160, 170], dtype=np.float32)  # 60 px wide
+        app = SimpleNamespace(get=lambda image: [found])
+        ok, encoded = cv2.imencode(".png", noise(640, 480))
+        self.assertTrue(ok)
+
+        with mock.patch.object(face, "get_face_app", return_value=app):
+            with self.assertRaises(face.LowQualityFaceError):
+                face.extract_embedding(encoded.tobytes())
 
     def test_only_the_five_largest_faces_are_embedded_on_cpu(self):
         boxes = [(i * 250, 100, i * 250 + 90 + i * 10, 220) for i in range(7)]
@@ -91,26 +108,28 @@ class ExtractEmbeddingsTest(unittest.TestCase):
         widths = [round(m.bbox[2] - m.bbox[0]) for m in matches]
         self.assertEqual(widths, [150, 140, 130, 120, 110])
 
-    def test_gpu_embeds_up_to_twenty_faces(self):
-        boxes = [(x * 200, y * 200, x * 200 + 100, y * 200 + 130) for y in range(3) for x in range(8)]
+    def test_gpu_embeds_up_to_forty_faces(self):
+        boxes = [(x * 200, y * 200, x * 200 + 100, y * 200 + 130) for y in range(5) for x in range(9)]
 
         with mock.patch.object(face, "_choice", SimpleNamespace(device="gpu")):
             matches, _, _ = self.run_pipeline(noise(1920, 1080), boxes)
 
-        self.assertEqual(len(boxes), 24)
-        self.assertEqual(len(matches), 20)
+        self.assertEqual(len(boxes), 45)
+        self.assertEqual(len(matches), 40)
 
     def test_face_touching_the_frame_edge(self):
         matches, _, _ = self.run_pipeline(noise(1280, 720), [(-10, -5, 110, 130)])
 
         self.assertEqual(len(matches), 1)
 
-    def test_all_faces_blurry_is_not_the_same_as_no_face(self):
+    def test_a_blurry_face_keeps_its_box_but_is_not_embedded(self):
         flat = np.full((1080, 1920, 3), 128, dtype=np.uint8)
 
         matches, _, recognition = self.run_pipeline(flat, [(800, 400, 920, 540)])
 
-        self.assertIsNone(matches)
+        self.assertEqual(len(matches), 1)
+        self.assertIsNone(matches[0].embedding)
+        np.testing.assert_allclose(matches[0].bbox, (800, 400, 920, 540), atol=0.5)
         self.assertEqual(recognition.regions, [])
 
     def test_no_face(self):
@@ -137,6 +156,8 @@ class VotingTest(unittest.IsolatedAsyncioTestCase):
             cctv_stream._latest_detection_frame_ts,
             cctv_stream._last_declined,
             cctv_stream._dwell_tracking,
+            cctv_stream._reports_in_flight,
+            cctv_stream._error_log_state,
         ):
             state.clear()
         self.frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
@@ -186,6 +207,7 @@ class VotingTest(unittest.IsolatedAsyncioTestCase):
         self.two_faces_matching_the_same_buronan()
 
         await cctv_stream._process_frame("feed", self.frame, 1.0)
+        await cctv_stream.wait_for_reports()
 
         self.assertEqual(self.reports, [])
 
@@ -193,7 +215,9 @@ class VotingTest(unittest.IsolatedAsyncioTestCase):
         self.two_faces_matching_the_same_buronan()
 
         await cctv_stream._process_frame("feed", self.frame, 1.0)
+        await cctv_stream.wait_for_reports()
         await cctv_stream._process_frame("feed", self.frame, 2.0)
+        await cctv_stream.wait_for_reports()
 
         self.assertEqual([r["confidence"] for r in self.reports], [0.82])
         # Overlay boxes stay normalized to 0..1 of the native frame.
@@ -202,17 +226,74 @@ class VotingTest(unittest.IsolatedAsyncioTestCase):
             [100 / 1920, 100 / 1080, 220 / 1920, 240 / 1080],
         )
 
-    async def test_blurry_frame_keeps_the_overlay_and_empty_frame_clears_it(self):
+    async def test_blurry_frame_moves_the_box_and_empty_frame_clears_it(self):
         self.two_faces_matching_the_same_buronan()
         await cctv_stream._process_frame("feed", self.frame, 1.0)
+        await cctv_stream.wait_for_reports()
 
-        self.faces = None
+        # The first person walks 100 px to the right and is motion-blurred; the second is gone.
+        self.faces = [face.FaceMatch(None, (200.0, 100.0, 320.0, 240.0))]
         await cctv_stream._process_frame("feed", self.frame, 2.0)
-        self.assertIn("feed", cctv_stream._latest_detection)
+        await cctv_stream.wait_for_reports()
+        overlay = cctv_stream._latest_detection["feed"]
+        self.assertEqual(len(overlay), 1)
+        np.testing.assert_allclose(overlay[0]["bbox"], [200 / 1920, 100 / 1080, 320 / 1920, 240 / 1080])
+        self.assertEqual(overlay[0]["confidence"], 0.75)  # still the score from the sharp frame
 
         self.faces = []
         await cctv_stream._process_frame("feed", self.frame, 3.0)
+        await cctv_stream.wait_for_reports()
         self.assertNotIn("feed", cctv_stream._latest_detection)
+
+    async def test_a_blurry_face_nobody_matched_before_shows_no_score(self):
+        self.faces = [face.FaceMatch(None, (200.0, 100.0, 320.0, 240.0))]
+
+        await cctv_stream._process_frame("feed", self.frame, 1.0)
+        await cctv_stream.wait_for_reports()
+
+        overlay = cctv_stream._latest_detection["feed"]
+        self.assertEqual((overlay[0]["confidence"], overlay[0]["buronan_id"]), (0.0, None))
+        self.assertEqual(self.reports, [])
+
+    async def test_a_borrowed_score_expires(self):
+        self.two_faces_matching_the_same_buronan()
+        await cctv_stream._process_frame("feed", self.frame, 1.0)
+        await cctv_stream.wait_for_reports()
+        for entry in cctv_stream._latest_detection["feed"]:
+            entry["scored_at"] -= cctv_stream._FOLLOW_SCORE_MAX_AGE_SECONDS + 1
+
+        self.faces = [face.FaceMatch(None, (110.0, 100.0, 230.0, 240.0))]
+        await cctv_stream._process_frame("feed", self.frame, 2.0)
+        await cctv_stream.wait_for_reports()
+
+        self.assertEqual(cctv_stream._latest_detection["feed"][0]["confidence"], 0.0)
+
+    async def test_a_blurry_frame_does_not_reset_the_vote(self):
+        self.two_faces_matching_the_same_buronan()
+        sharp = self.faces
+        await cctv_stream._process_frame("feed", self.frame, 1.0)
+        await cctv_stream.wait_for_reports()
+
+        self.faces = [face.FaceMatch(None, (110.0, 100.0, 230.0, 240.0))]
+        await cctv_stream._process_frame("feed", self.frame, 2.0)
+        await cctv_stream.wait_for_reports()
+        self.faces = sharp
+        await cctv_stream._process_frame("feed", self.frame, 3.0)
+        await cctv_stream.wait_for_reports()
+
+        self.assertEqual([r["confidence"] for r in self.reports], [0.82])
+
+    async def test_saving_a_match_does_not_hold_up_the_next_frame(self):
+        self.two_faces_matching_the_same_buronan()
+        await cctv_stream._process_frame("feed", self.frame, 1.0)
+
+        # Frames 2 and 3 arrive before the first report has been saved.
+        await cctv_stream._process_frame("feed", self.frame, 2.0)
+        self.assertEqual(self.reports, [])  # back at the camera, saving still under way
+        await cctv_stream._process_frame("feed", self.frame, 3.0)
+        await cctv_stream.wait_for_reports()
+
+        self.assertEqual(len(self.reports), 1)  # the same sighting is not saved twice at once
 
 
 if __name__ == "__main__":

@@ -185,6 +185,7 @@ cctvRouter.delete(
     // detection_events.cctvFeedId is nullable (ON DELETE SET NULL), so past detection history
     // for this camera stays intact, just no longer attributed to a live feed.
     await prisma.cCTVFeed.delete({ where: { id: feed.id } });
+    knownFeedIds.delete(feed.id);
 
     await writeAuditLog({
       userId: req.user!.id,
@@ -245,16 +246,32 @@ cctvRouter.post("/:id/live", requireAuth, async (req, res) => {
   }
 });
 
+// Feed ids the database confirmed recently, with the time that answer expires. The overlay poll
+// below runs about once a second per open player, and a database round trip (0.5–1 s through the
+// cloud pooler) on each one was most of the delay between a face moving and its box following.
+const knownFeedIds = new Map<string, number>();
+const KNOWN_FEED_TTL_MS = 60_000;
+
+async function feedExists(id: string): Promise<boolean> {
+  const expiresAt = knownFeedIds.get(id);
+  if (expiresAt !== undefined && expiresAt > Date.now()) return true;
+  knownFeedIds.delete(id);
+  const feed = await prisma.cCTVFeed.findUnique({ where: { id }, select: { id: true } });
+  if (!feed) return false;
+  knownFeedIds.set(id, Date.now() + KNOWN_FEED_TTL_MS);
+  return true;
+}
+
 /** Mode Fokus: polled ~1x/sec to draw the live confidence bounding box over the video. */
 cctvRouter.get("/:id/live-detection", requireAuth, async (req, res) => {
-  const feed = await prisma.cCTVFeed.findUnique({ where: { id: req.params.id } });
-  if (!feed) return res.status(404).json({ error: "CCTV feed tidak ditemukan" });
+  const feedId = req.params.id;
+  if (!(await feedExists(feedId))) return res.status(404).json({ error: "CCTV feed tidak ditemukan" });
 
   try {
-    const result = await getLiveDetection(feed.id);
+    const result = await getLiveDetection(feedId);
     res.json(result);
   } catch (err) {
-    console.error(`Gagal ambil live detection feed ${feed.id}:`, err);
+    console.error(`Gagal ambil live detection feed ${feedId}:`, err);
     res.status(502).json({ active: false });
   }
 });

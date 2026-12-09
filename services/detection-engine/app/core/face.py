@@ -16,9 +16,17 @@ _choice: DeviceChoice | None = None
 # Several detection workers ask for the models at once right after a start; load them only once.
 _load_lock = threading.Lock()
 
-# Measured in pixels of the image the camera actually sent, not of the downscaled copy that
-# detection runs on.
-MIN_FACE_WIDTH_PX = 80
+# Smallest face an enrolment / uploaded photo may have. Kept strict: every later match is compared
+# against this embedding, so it has to come from a face with real detail in it.
+MIN_ENROLL_FACE_WIDTH_PX = 80
+
+# Smallest face a live CCTV frame is matched for, measured in pixels of the image the camera
+# actually sent, not of the downscaled copy that detection runs on. Lowered from 80: on InsightFace's
+# sample faces the mean score against the enrolled photo was 0.89 at 80 px, 0.80 at 48 px and 0.77
+# at 40 px, then fell off (0.62 at 32 px). 48 px roughly doubles a camera's reach (a 1080p camera
+# with a 75° view: 2.5 m -> about 4 m). See vault/04-Research/2026-12-09 - Backlight, Jarak 10-20
+# Meter, dan Kotak Wajah Tertinggal.md.
+MIN_CCTV_FACE_WIDTH_PX = 48
 
 # Longest side (px) of the copy that face *detection* runs on. Faces that are found are then
 # cropped from the original frame for recognition, so this cap costs no recognition detail.
@@ -36,9 +44,10 @@ _FACE_REGION_PADDING = 0.5
 
 # Caps how many simultaneous faces one CCTV frame is matched for — every extra face costs an
 # embedding and a Qdrant search, so the cap follows what the device running the models can carry.
-# Measured on an RX 580, a frame with 24 faces matched took 361 ms; on a CPU each face costs far
-# more, so a crowd there would stall the feed.
-MAX_FACES_GPU = 20
+# Measured on an RX 580 (while it was also serving two live feeds), a frame with 20 faces matched
+# took 287 ms and one with 36 took 559 ms; on a CPU each face costs far more, so a crowd there
+# would stall the feed.
+MAX_FACES_GPU = 40
 MAX_FACES_CPU = 5
 
 
@@ -126,9 +135,12 @@ class LowQualityFaceError(Exception):
 class FaceMatch(NamedTuple):
     """Embedding plus the pixel bounding box it was detected at, so callers that only need
     the vector (enroll/detect from a static photo) can ignore `.bbox`, while the live CCTV
-    loop can use it to draw the on-screen confidence box."""
+    loop can use it to draw the on-screen confidence box.
 
-    embedding: np.ndarray
+    `embedding` is None only for a live-CCTV face that was too blurry to judge (see
+    extract_embeddings): where the face is remains known, who it is does not."""
+
+    embedding: np.ndarray | None
     bbox: tuple[float, float, float, float]  # x1, y1, x2, y2 in source image pixels
 
 
@@ -158,7 +170,7 @@ def extract_embedding(image_bytes: bytes) -> FaceMatch:
 
     face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
     width = face.bbox[2] - face.bbox[0]
-    if width < MIN_FACE_WIDTH_PX:
+    if width < MIN_ENROLL_FACE_WIDTH_PX:
         raise LowQualityFaceError("Resolusi wajah terlalu kecil, mohon unggah foto yang lebih jelas")
 
     embedding = face.normed_embedding.astype(np.float32)
@@ -193,7 +205,7 @@ def _is_too_blurry(aligned_face: np.ndarray) -> bool:
     return cv2.Laplacian(gray, cv2.CV_64F).var() < _FACE_BLUR_VARIANCE_THRESHOLD
 
 
-def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
+def extract_embeddings(frame: np.ndarray) -> list[FaceMatch]:
     """Live-CCTV counterpart to extract_embedding(): returns every face in the frame worth
     matching (up to max_faces_per_frame(), largest first), instead of only the single most
     prominent one. Used by the capture loop so a frame with several people in it reports a
@@ -205,9 +217,9 @@ def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
     Bounding boxes are in native frame pixels.
 
     Returns an empty list when there is no face big enough to match — the normal case for a CCTV
-    feed, not an error the way an enrollment photo with no face is. Returns None when there were
-    such faces but every one was too blurry to judge, so the caller can tell "nobody there" apart
-    from "can't tell from this frame"."""
+    feed, not an error the way an enrollment photo with no face is. A face too blurry to judge
+    (someone moving) is still returned, with `embedding=None`: the caller can keep its on-screen
+    box following the person without matching a smeared face against the database."""
     face_app = get_face_app()
     small = _downscale_for_detection(frame)
     detected, keypoints = face_app.det_model.detect(_normalize_lighting(small), max_num=0, metric="default")
@@ -218,13 +230,13 @@ def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
         [frame.shape[1] / small.shape[1], frame.shape[0] / small.shape[0]], dtype=np.float32
     )
     boxes = detected[:, :4] * np.tile(to_native, 2)
-    large_enough = [i for i, box in enumerate(boxes) if box[2] - box[0] >= MIN_FACE_WIDTH_PX]
+    large_enough = [i for i, box in enumerate(boxes) if box[2] - box[0] >= MIN_CCTV_FACE_WIDTH_PX]
     large_enough.sort(key=lambda i: (boxes[i][2] - boxes[i][0]) * (boxes[i][3] - boxes[i][1]), reverse=True)
 
     recognition = face_app.models["recognition"]
     limit = max_faces_per_frame()
     matches: list[FaceMatch] = []
-    skipped_blurry = False
+    blurry: list[FaceMatch] = []
     for i in large_enough:
         if len(matches) == limit:
             break
@@ -232,7 +244,7 @@ def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
         region = _normalize_lighting(region)
         landmarks = keypoints[i] * to_native - origin
         if _is_too_blurry(face_align.norm_crop(region, landmark=landmarks)):
-            skipped_blurry = True
+            blurry.append(FaceMatch(embedding=None, bbox=tuple(float(v) for v in boxes[i])))
             continue
         face = Face(kps=landmarks)
         recognition.get(region, face)
@@ -243,6 +255,4 @@ def extract_embeddings(frame: np.ndarray) -> list[FaceMatch] | None:
             )
         )
 
-    if not matches and skipped_blurry:
-        return None
-    return matches
+    return matches + blurry

@@ -15,10 +15,11 @@ import '../state/cctv_live_provider.dart';
 // untuk latar belakang lengkap kenapa ini perlu.
 const _stallWatchdogInterval = Duration(seconds: 5);
 
-// Kotak deteksi yang lebih tua dari ini dianggap basi (loop kamera kemungkinan berhenti) dan
-// disembunyikan, alih-alih dibiarkan "membeku" di layar selamanya — sama seperti
-// apps/web/src/lib/use-live-detection.ts STALE_DETECTION_SECONDS.
-const _staleDetectionSeconds = 8;
+// Mesin deteksi memperbarui kotak beberapa kali per detik selama ada wajah, jadi kotak yang lebih
+// tua dari ini sudah tidak menunjukkan posisi siapa pun dan disembunyikan, alih-alih tertinggal di
+// tempat yang sudah ditinggalkan orangnya — sama seperti apps/web/src/lib/use-live-detection.ts
+// STALE_DETECTION_SECONDS.
+const _staleDetectionSeconds = 3;
 
 /// Live HLS player + overlay kotak deteksi wajah, dipakai bersama oleh kartu CCTV (thumbnail)
 /// dan Mode Fokus (layar penuh) — supaya keduanya membaca stream & deteksi dengan cara yang
@@ -54,6 +55,11 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
   Timer? _detectionTimer;
   Duration? _lastPosition;
   List<DetectedFace> _faces = [];
+  // Permintaan kotak bisa tumpang-tindih dan jawabannya tiba tidak berurutan; hanya jawaban dari
+  // permintaan yang lebih baru daripada yang sedang tampil yang boleh mengubah kotak, supaya
+  // jawaban yang terlambat tidak menarik kotak kembali ke posisi lama.
+  int _lastPollSent = 0;
+  int _lastPollShown = 0;
 
   @override
   void initState() {
@@ -103,10 +109,12 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
 
   Future<void> _pollDetection() async {
     if (!mounted) return;
+    final request = ++_lastPollSent;
     try {
       final dio = ref.read(dioProvider);
       final response = await dio.get('/cctv-feeds/${widget.feedId}/live-detection');
-      if (!mounted) return;
+      if (!mounted || request < _lastPollShown) return;
+      _lastPollShown = request;
       final active = response.data['active'] as bool? ?? false;
       final rawFaces = (response.data['faces'] as List?) ?? const [];
       final faces = active
@@ -117,7 +125,9 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
           : <DetectedFace>[];
       setState(() => _faces = faces);
     } catch (_) {
-      if (mounted) setState(() => _faces = []);
+      if (!mounted || request < _lastPollShown) return;
+      _lastPollShown = request;
+      setState(() => _faces = []);
     }
   }
 

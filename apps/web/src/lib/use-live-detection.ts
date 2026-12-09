@@ -17,7 +17,9 @@ interface LiveDetectionResponse {
   faces: DetectedFace[];
 }
 
-const STALE_DETECTION_SECONDS = 8; // a couple missed capture ticks (~2s each) — camera loop likely stopped
+// The engine refreshes a feed's boxes several times a second while a face is in view, so one this
+// old no longer says where anyone is: hide it rather than leave it on a spot the person has left.
+const STALE_DETECTION_SECONDS = 3;
 
 /** Polls GET /cctv-feeds/:id/live-detection at `pollIntervalMs` and returns the current faces,
  * clearing them once the result goes stale (feed stopped responding) instead of leaving a boxed
@@ -32,15 +34,24 @@ export function useLiveDetection(feedId: string, active: boolean, pollIntervalMs
       return;
     }
     let cancelled = false;
+    // Polls overlap when a response takes longer than the interval, and can then arrive out of
+    // order. Only an answer to a request newer than the one already shown may update the boxes,
+    // or a late answer would move them back to where the face used to be.
+    let lastSent = 0;
+    let lastShown = 0;
 
     async function poll() {
+      const request = ++lastSent;
       try {
         const { data } = await apiClient.get<LiveDetectionResponse>(`/cctv-feeds/${feedId}/live-detection`);
-        if (cancelled) return;
+        if (cancelled || request < lastShown) return;
+        lastShown = request;
         const freshFaces = data.active ? data.faces.filter((f) => f.ageSeconds <= STALE_DETECTION_SECONDS) : [];
         setFaces(freshFaces);
       } catch {
-        if (!cancelled) setFaces([]);
+        if (cancelled || request < lastShown) return;
+        lastShown = request;
+        setFaces([]);
       }
     }
 

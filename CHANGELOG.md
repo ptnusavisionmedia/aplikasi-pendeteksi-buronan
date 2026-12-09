@@ -7,6 +7,20 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 
 ## [Unreleased]
 
+### Fixed (kotak wajah tertinggal — 2026-12-09)
+- **Kotak wajah di Mode Fokus mengikuti orang yang bergerak.** Mesin deteksi tidak lagi berhenti membaca kamera
+  selama menyimpan kecocokan (penyimpanan pindah ke latar belakang), dan wajah yang buram karena gerak tetap
+  dikotaki. Mesin deteksi perlu dinyalakan ulang.
+- Permintaan kotak wajah ke API tidak lagi menanyakan database setiap kali: 0,6–1,4 detik menjadi sekitar 5–25 ms.
+- Web dan mobile menyembunyikan kotak yang berumur lebih dari 3 detik (sebelumnya 8) dan mengabaikan jawaban
+  yang datang terlambat. Perlu deploy web dan APK baru.
+
+### Changed (jangkauan CCTV — 2026-12-09)
+- **Wajah CCTV dicocokkan mulai lebar 48 px** (sebelumnya 80 px), sehingga jangkauan kamera kira-kira 1,6 kali
+  lebih jauh. Foto pendaftaran dan foto unggahan tetap minimal 80 px. Mesin deteksi perlu dinyalakan ulang.
+- **Batas wajah per frame di GPU naik dari 20 ke 40** (CPU tetap 5). Di RX 580 frame 36 wajah terukur 559 ms,
+  frame 20 wajah 287 ms. Mesin deteksi perlu dinyalakan ulang.
+
 ### Fixed (uji menyeluruh — 2026-12-08)
 - **Eskalasi bisa dipakai dari aplikasi:** tombol Konfirmasi/Tolak di detail deteksi (web dan mobile); foto
   yang cocok dari Periksa Manual dan laporan warga kini tersimpan sebagai evidence.

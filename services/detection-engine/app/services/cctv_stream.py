@@ -95,6 +95,45 @@ def _update_dwell_tracking(feed_id: str, matches: list[dict], now: float) -> Non
         match["loiter_seconds"] = dwell if dwell >= _LOITER_SECONDS else None
 
 
+# A face too blurry to match (someone walking) still gets a box, so the overlay follows the person
+# instead of staying where they last held still. Its score is borrowed from the box it most likely
+# continues: the previous box whose centre is within this distance (normalized 0..1 of the frame).
+_FOLLOW_CENTROID_TOLERANCE = 0.15
+# A borrowed score is shown for at most this long after the face was last actually matched; after
+# that the box keeps following but says 0, since nothing recent backs the number up.
+_FOLLOW_SCORE_MAX_AGE_SECONDS = 3.0
+
+
+def _follow_blurry_faces(blurry_boxes: list[list[float]], previous: list[dict], now: float) -> list[dict]:
+    """Overlay entries for this frame's blurry faces, each carrying over the score of the nearest
+    previous box when that score is recent enough. Each previous box is continued at most once."""
+    available = [p for p in previous if now - p.get("scored_at", 0.0) <= _FOLLOW_SCORE_MAX_AGE_SECONDS]
+    entries = []
+    for bbox in blurry_boxes:
+        cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+        nearest, nearest_dist = None, _FOLLOW_CENTROID_TOLERANCE
+        for candidate in available:
+            px = (candidate["bbox"][0] + candidate["bbox"][2]) / 2
+            py = (candidate["bbox"][1] + candidate["bbox"][3]) / 2
+            dist = ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+            if dist <= nearest_dist:
+                nearest, nearest_dist = candidate, dist
+        if nearest is None:
+            entries.append({"bbox": bbox, "confidence": 0.0, "buronan_id": None, "seen_at": now, "scored_at": 0.0})
+            continue
+        available.remove(nearest)
+        entries.append(
+            {
+                "bbox": bbox,
+                "confidence": nearest["confidence"],
+                "buronan_id": nearest["buronan_id"],
+                "seen_at": now,
+                "scored_at": nearest["scored_at"],
+            }
+        )
+    return entries
+
+
 _running_tasks: dict[str, asyncio.Task] = {}
 _grabbers: dict[str, "_FrameGrabber"] = {}
 
@@ -420,10 +459,6 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
     loop = asyncio.get_running_loop()
 
     faces = await loop.run_in_executor(_detection_executor, extract_embeddings, frame)
-    if faces is None:
-        # Every face was too blurry to judge — leave the overlay as-is (don't clear it on a
-        # single bad frame) and let the next worker/tick try again.
-        return
     frame_height, frame_width = frame.shape[:2]
     if not faces:
         # Only clear the overlay if this is the newest frame processed so far for this feed —
@@ -436,17 +471,22 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
 
     # Search Qdrant for every face in the frame concurrently — each person gets independently
     # matched against the buronan database, not just the single most prominent face.
+    # Faces too blurry to judge (embedding None) are never matched; they only move the overlay.
+    sharp = [face for face in faces if face.embedding is not None]
     search_results = await asyncio.gather(
-        *(loop.run_in_executor(_detection_executor, search_face, face.embedding.tolist(), 1) for face in faces)
+        *(loop.run_in_executor(_detection_executor, search_face, face.embedding.tolist(), 1) for face in sharp)
     )
 
+    def normalized(bbox) -> list[float]:
+        x1, y1, x2, y2 = bbox
+        return [x1 / frame_width, y1 / frame_height, x2 / frame_width, y2 / frame_height]
+
     matches = []
-    for face, results in zip(faces, search_results):
+    for face, results in zip(sharp, search_results):
         best = results[0] if results else None
-        x1, y1, x2, y2 = face.bbox
         matches.append(
             {
-                "bbox": [x1 / frame_width, y1 / frame_height, x2 / frame_width, y2 / frame_height],
+                "bbox": normalized(face.bbox),
                 "confidence": float(best.score) if best else 0.0,
                 "buronan_id": best.payload["buronan_id"] if best else None,
             }
@@ -459,11 +499,23 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
         pass
     else:
         now = time.time()
-        _update_dwell_tracking(feed_id, matches, now)
+        scored = [{**m, "seen_at": now, "scored_at": now} for m in matches]
+        moved = _follow_blurry_faces(
+            [normalized(face.bbox) for face in faces if face.embedding is None],
+            _latest_detection.get(feed_id, []),
+            now,
+        )
+        overlay = scored + moved
+        _update_dwell_tracking(feed_id, overlay, now)
         # Live overlay (Mode Fokus): every face gets a box, regardless of match confidence — the
         # green/yellow/red tiering happens client-side purely from this score.
-        _latest_detection[feed_id] = [{**m, "seen_at": now} for m in matches]
+        _latest_detection[feed_id] = overlay
         _latest_detection_frame_ts[feed_id] = captured_at
+
+    if not matches:
+        # Only blurry faces this frame: nothing new is known about who is there, so the streaks
+        # below are left as they are rather than reset by one smeared frame.
+        return
 
     candidates = [m for m in matches if m["buronan_id"] is not None and m["confidence"] >= get_report_threshold()]
     if not candidates:
@@ -498,33 +550,71 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
     if not reportable:
         return  # seen, but not yet for enough consecutive ticks to trust
 
-    snapshot_url: str | None = None
     now = time.time()
-    async with httpx.AsyncClient() as client:
-        for match in reportable:
-            buronan_id = match["buronan_id"]
-            score = match["confidence"]
-            report = {"cctvFeedId": feed_id, "buronanId": buronan_id, "confidence": score}
+    to_report = []
+    for match in reportable:
+        report_key = (feed_id, match["buronan_id"])
+        if report_key in _reports_in_flight:
+            continue  # the previous sighting of this person is still being saved
+        # A match apps/api just declined is only asked about again once the cooldown has
+        # passed, or straight away if the face now scores higher than the declined attempt.
+        declined = _last_declined.get(report_key)
+        if declined and now - declined[0] < settings.cctv_report_cooldown_seconds and match["confidence"] <= declined[1]:
+            continue
+        _reports_in_flight.add(report_key)
+        to_report.append(match)
+    if not to_report:
+        return
 
-            # A match apps/api just declined is only asked about again once the cooldown has
-            # passed, or straight away if the face now scores higher than the declined attempt.
-            report_key = (feed_id, buronan_id)
-            declined = _last_declined.get(report_key)
-            if declined and now - declined[0] < settings.cctv_report_cooldown_seconds and score <= declined[1]:
-                continue
-            if not await _api_will_keep(client, report):
-                _last_declined[report_key] = (now, score)
-                continue
+    # Saving a match means asking apps/api, uploading a full-resolution photo and posting the
+    # webhook: seconds of network time. Awaiting that here kept this worker away from the camera
+    # for as long, and with every worker doing it the on-screen boxes stopped following the face.
+    task = asyncio.create_task(_report_matches(feed_id, to_report, frame, now))
+    _report_tasks.add(task)
+    task.add_done_callback(_report_tasks.discard)
 
-            if snapshot_url is None:
-                # Evidence snapshot uses the original full-resolution frame, not the downscaled
-                # copy detection ran on — this is the image an officer later reviews.
-                full_res_jpeg = await loop.run_in_executor(None, _encode_full_res, frame)
-                snapshot_url = await loop.run_in_executor(None, upload_snapshot, full_res_jpeg)
 
-            await client.post(
-                settings.express_webhook_url,
-                headers={"X-Internal-Api-Key": settings.internal_api_key},
-                json={**report, "snapshotUrl": snapshot_url},
-                timeout=10.0,
-            )
+# (feed, buronan) pairs whose match is being saved right now, and the tasks doing it.
+_reports_in_flight: set[tuple[str, str]] = set()
+_report_tasks: set[asyncio.Task] = set()
+
+
+async def wait_for_reports() -> None:
+    """Waits until every match being saved has finished (or failed)."""
+    while _report_tasks:
+        await asyncio.gather(*_report_tasks, return_exceptions=True)
+
+
+async def _report_matches(feed_id: str, matches: list[dict], frame, now: float) -> None:
+    loop = asyncio.get_running_loop()
+    snapshot_url: str | None = None
+    try:
+        async with httpx.AsyncClient() as client:
+            for match in matches:
+                buronan_id = match["buronan_id"]
+                score = match["confidence"]
+                report = {"cctvFeedId": feed_id, "buronanId": buronan_id, "confidence": score}
+
+                if not await _api_will_keep(client, report):
+                    _last_declined[(feed_id, buronan_id)] = (now, score)
+                    continue
+
+                if snapshot_url is None:
+                    # Evidence snapshot uses the original full-resolution frame, not the downscaled
+                    # copy detection ran on — this is the image an officer later reviews.
+                    full_res_jpeg = await loop.run_in_executor(None, _encode_full_res, frame)
+                    snapshot_url = await loop.run_in_executor(None, upload_snapshot, full_res_jpeg)
+
+                await client.post(
+                    settings.express_webhook_url,
+                    headers={"X-Internal-Api-Key": settings.internal_api_key},
+                    json={**report, "snapshotUrl": snapshot_url},
+                    timeout=10.0,
+                )
+    except Exception:
+        # apps/api, storage or the network is down: nothing is saved for these matches, and the
+        # person is reported again from a later frame while they stay in view.
+        _log_frame_error(feed_id)
+    finally:
+        for match in matches:
+            _reports_in_flight.discard((feed_id, match["buronan_id"]))

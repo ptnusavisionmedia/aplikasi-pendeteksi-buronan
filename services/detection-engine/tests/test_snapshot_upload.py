@@ -22,6 +22,7 @@ class SnapshotUploadTest(unittest.IsolatedAsyncioTestCase):
             cctv_stream._latest_detection_frame_ts,
             cctv_stream._last_declined,
             cctv_stream._dwell_tracking,
+            cctv_stream._reports_in_flight,
         ):
             state.clear()
         # Full of fine detail, so nothing in it counts as blurry.
@@ -66,6 +67,7 @@ class SnapshotUploadTest(unittest.IsolatedAsyncioTestCase):
         for _ in range(times):
             self.ticks += 1
             await cctv_stream._process_frame("feed", self.frame, float(self.ticks))
+            await cctv_stream.wait_for_reports()  # saving runs in the background
 
     async def test_accepted_match_is_uploaded_and_reported(self):
         await self.tick(2)
@@ -83,12 +85,15 @@ class SnapshotUploadTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_unreachable_api_uploads_nothing(self):
         self.answer = None
-        await self.tick()
 
-        with self.assertRaises(cctv_stream.httpx.ConnectError):
-            await self.tick()
+        with self.assertLogs("cctv_stream", level="ERROR"):
+            await self.tick(2)
 
         self.assertEqual((self.uploads, self.reports), ([], []))
+        # The match is free to be reported again once apps/api is back.
+        self.answer = True
+        await self.tick()
+        self.assertEqual(len(self.reports), 1)
 
     async def test_declined_match_is_asked_again_only_when_the_score_rises(self):
         self.answer, self.score = False, 0.6
