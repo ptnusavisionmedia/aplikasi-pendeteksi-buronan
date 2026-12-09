@@ -24,7 +24,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final Ref ref;
 
   AuthNotifier(this.ref) : super(const AuthState()) {
-    _restore();
+    restore();
   }
 
   // Sebelumnya hanya memulihkan `token` dari secure storage dan tidak pernah mengisi `user` lagi
@@ -34,7 +34,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // layar login — terasa seperti "langsung logout" padahal sesi aslinya masih ada. Sekarang token
   // yang tersimpan dipakai untuk GET /auth/me dan mengisi ulang `user`; kalau tokennya sudah tidak
   // valid (kedaluwarsa dll), baru benar-benar dianggap logout dan dihapus dari storage.
-  Future<void> _restore() async {
+  Future<void> restore() async {
     final token = await SecureStorage.readToken();
     if (token == null) {
       state = const AuthState(loading: false);

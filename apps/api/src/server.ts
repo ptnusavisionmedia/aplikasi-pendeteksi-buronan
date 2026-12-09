@@ -9,7 +9,7 @@ import { env } from "./env";
 process.on("unhandledRejection", (reason) => console.error("Promise tidak tertangani:", reason));
 
 ensureEvidenceBucket().catch((err) => console.error("Gagal memastikan bucket evidence:", err));
-armActiveCctvFeeds().catch((err) => console.error("Gagal mengaktifkan ulang feed CCTV:", err));
+void armActiveCctvFeeds();
 
 app.listen(env.port, () => {
   console.log(`API listening on http://localhost:${env.port}`);

@@ -19,9 +19,11 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 - Web: gagal unggah foto kini terlihat, klik peta tidak lagi memicu "Lokasi saya", form Lapor tanpa foto
   memberi pesan, filter status eskalasi, daftar buronan langsung segar.
 - Mobile: jam tampil sesuai zona HP, izin lokasi ditambahkan, sesi tidak terhapus saat server tak terjangkau,
-  pemutar live pulih setelah galat.
+  pemutar live pulih setelah galat. Tarik untuk muat ulang di Beranda juga memulihkan sesi.
 - Warna dan keterangan kemiripan sama di web dan mobile: legenda Mode Fokus mobile dan lencana di Riwayat
   Deteksi web memakai ambang dari Pengaturan, bukan angka tetap 50%/70%.
+- Deteksi kamera yang gagal diaktifkan saat API menyala kini dicoba lagi (5 kali, jeda makin panjang),
+  tidak lagi diam tanpa pemantauan sampai API dinyalakan ulang.
 - Lupa password tidak lagi mengaku mengirim email (belum ada penyedia email).
 - Build Android: Android Gradle Plugin 9.1.1 (syarat minimum Flutter 3.50).
 

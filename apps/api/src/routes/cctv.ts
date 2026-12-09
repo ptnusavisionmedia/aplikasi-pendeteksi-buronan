@@ -45,12 +45,24 @@ async function startDetection(feedId: string, urlStream: string): Promise<void> 
  * dashboard — Cek Koneksi and the status badge test the camera/DB, not whether anything is
  * actually consuming its stream, so live detection can go dark with zero visible signal.
  */
-export async function armActiveCctvFeeds(): Promise<void> {
-  const feeds = await prisma.cCTVFeed.findMany({ where: { status: "ACTIVE" } });
-  for (const feed of feeds) {
-    await startDetection(feed.id, feed.urlStream).catch((err) =>
-      console.error(`Gagal mengaktifkan ulang deteksi untuk feed ${feed.id}:`, err)
-    );
+export async function armActiveCctvFeeds(attemptsLeft = 5, retryDelayMs = 15_000): Promise<void> {
+  let failed = false;
+  try {
+    const feeds = await prisma.cCTVFeed.findMany({ where: { status: "ACTIVE" } });
+    for (const feed of feeds) {
+      await startDetection(feed.id, feed.urlStream).catch((err) => {
+        failed = true;
+        console.error(`Gagal mengaktifkan ulang deteksi untuk feed ${feed.id}:`, err);
+      });
+    }
+  } catch (err) {
+    failed = true;
+    console.error("Gagal mengaktifkan ulang feed CCTV:", err);
+  }
+  // Sesaat setelah komputer menyala, database atau mesin deteksi bisa belum siap menjawab. Tanpa
+  // dicoba lagi, kamera tampak ACTIVE padahal tidak ada yang memantau.
+  if (failed && attemptsLeft > 1) {
+    setTimeout(() => void armActiveCctvFeeds(attemptsLeft - 1, retryDelayMs * 2), retryDelayMs);
   }
 }
 

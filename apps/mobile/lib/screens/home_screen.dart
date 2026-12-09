@@ -49,6 +49,8 @@ class HomeScreen extends ConsumerWidget {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
+            // Server yang tak terjangkau saat aplikasi dibuka membuat sesi belum terpulihkan.
+            if (!auth.isAuthenticated) await ref.read(authProvider.notifier).restore();
             ref.invalidate(unreadNotificationCountProvider);
             ref.invalidate(homeBeritaAcaraProvider);
             await ref.read(homeBeritaAcaraProvider.future);
