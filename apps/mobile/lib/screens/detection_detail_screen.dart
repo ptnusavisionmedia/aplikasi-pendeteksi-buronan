@@ -26,6 +26,15 @@ final detectionDetailProvider =
   return DetectionEvent.fromJson(response.data as Map<String, dynamic>);
 });
 
+const _statusLabels = {
+  'CONFIRMED': 'Terkonfirmasi',
+  'CONFIRMED_BY_OFFICER': 'Terkonfirmasi',
+  'LOW_CONFIDENCE': 'Kemiripan Rendah',
+  'MANUAL_CHECK': 'Perlu Cek Manual',
+  'PENDING_CONFIRMATION': 'Menunggu Konfirmasi',
+  'REJECTED_FALSE_POSITIVE': 'Ditolak',
+};
+
 final instansiListProvider = FutureProvider.autoDispose<List<_Instansi>>((ref) async {
   final dio = ref.read(dioProvider);
   final response = await dio.get('/instansi');
@@ -46,6 +55,39 @@ class _DetectionDetailScreenState extends ConsumerState<DetectionDetailScreen> {
   bool _escalating = false;
   String? _escalationError;
   String? _escalationSuccess;
+  final _reasonController = TextEditingController();
+  bool _reviewing = false;
+  String? _reviewError;
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _review(String action) async {
+    final reason = _reasonController.text.trim();
+    if (action == 'reject' && reason.isEmpty) {
+      setState(() => _reviewError = 'Isi alasan penolakan dulu.');
+      return;
+    }
+    setState(() {
+      _reviewing = true;
+      _reviewError = null;
+    });
+    try {
+      await ref.read(dioProvider).patch(
+            '/detections/${widget.id}/$action',
+            data: action == 'reject' ? {'reason': reason} : null,
+          );
+    } catch (err) {
+      if (mounted) setState(() => _reviewError = apiErrorMessage(err, 'Gagal menyimpan hasil tinjauan'));
+    }
+    if (!mounted) return;
+    // Also after a failure: "sudah ditinjau" means another officer got there first.
+    ref.invalidate(detectionDetailProvider(widget.id));
+    setState(() => _reviewing = false);
+  }
 
   Future<void> _escalate() async {
     if (_selectedInstansiId == null) return;
@@ -127,7 +169,8 @@ class _DetectionDetailScreenState extends ConsumerState<DetectionDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('Status', style: TextStyle(color: AppColors.muted, fontSize: 11)),
-                              Text(event.status, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              Text(_statusLabels[event.status] ?? event.status,
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                             ],
                           ),
                         ),
@@ -148,7 +191,44 @@ class _DetectionDetailScreenState extends ConsumerState<DetectionDetailScreen> {
                       ),
                     ],
                   ),
-                  if (user?.canEscalate ?? false) ...[
+                  if ((user?.canEscalate ?? false) &&
+                      event.status != 'CONFIRMED_BY_OFFICER' &&
+                      event.status != 'REJECTED_FALSE_POSITIVE') ...[
+                    const SizedBox(height: 20),
+                    const Text('Tinjau Kecocokan', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    const SizedBox(height: 4),
+                    const Text('Eskalasi baru bisa dikirim setelah kecocokan dikonfirmasi petugas.',
+                        style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    if (_reviewError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(_reviewError!, style: const TextStyle(color: AppColors.coral, fontSize: 12.5)),
+                      ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _reviewing ? null : () => _review('confirm'),
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: const Text('Konfirmasi Cocok'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _reasonController,
+                      decoration: const InputDecoration(labelText: 'Alasan penolakan (wajib bila menolak)'),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _reviewing ? null : () => _review('reject'),
+                        icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.coral),
+                        label: const Text('Tolak (Salah Deteksi)', style: TextStyle(color: AppColors.coral)),
+                      ),
+                    ),
+                  ],
+                  if ((user?.canEscalate ?? false) && event.status == 'CONFIRMED_BY_OFFICER') ...[
                     const SizedBox(height: 20),
                     const Text('Buat Eskalasi', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                     const SizedBox(height: 8),

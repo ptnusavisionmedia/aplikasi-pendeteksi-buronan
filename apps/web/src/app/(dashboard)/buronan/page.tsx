@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Plus, UserSearch } from "lucide-react";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
+import { uploadFacePhotos } from "@/lib/upload-photos";
 import { useAuthStore } from "@/store/auth-store";
 import { Badge, Select } from "@/components/form";
 import { RetryImage } from "@/components/retry-image";
@@ -49,11 +50,7 @@ export default function BuronanListPage() {
     setUploadError(null);
     setUploadingId(buronanId);
     try {
-      const formData = new FormData();
-      Array.from(files).forEach((f) => formData.append("fotos", f));
-      await apiClient.post(`/buronan/${buronanId}/foto/bulk`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      setUploadError(await uploadFacePhotos(buronanId, Array.from(files)));
       queryClient.invalidateQueries({ queryKey: ["buronan"] });
     } catch (err) {
       setUploadError(apiErrorMessage(err, "Gagal menambahkan foto"));

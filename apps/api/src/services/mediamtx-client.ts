@@ -65,6 +65,17 @@ export async function ensureLivePath(feedId: string, rtspUrl: string): Promise<v
   throw new Error(`MediaMTX add path error (${addRes.status}): ${await addRes.text()}`);
 }
 
+/** Menutup aliran video sebuah feed; tanpa ini kamera yang sudah dihapus masih bisa ditonton. */
+export async function removeLivePath(feedId: string): Promise<void> {
+  const credentials = Buffer.from(`${env.mediamtx.apiUser}:${env.mediamtx.apiPassword}`).toString("base64");
+  const res = await fetch(`${env.mediamtx.apiUrl}/v3/config/paths/delete/${encodeURIComponent(feedId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Basic ${credentials}` },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`MediaMTX delete path error (${res.status})`);
+}
+
 export function liveHlsUrl(feedId: string): string {
   return `${env.mediamtx.hlsBaseUrl}/${feedId}/index.m3u8`;
 }

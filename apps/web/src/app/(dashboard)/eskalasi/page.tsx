@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Siren, Trash2, X } from "lucide-react";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
@@ -24,6 +25,17 @@ const STATUS_LABEL: Record<EscalationStatus, string> = {
 };
 
 export default function EskalasiPage() {
+  return (
+    <Suspense>
+      <EskalasiList />
+    </Suspense>
+  );
+}
+
+function EskalasiList() {
+  // The dashboard cards link here with ?status=
+  const initialStatus = useSearchParams().get("status") ?? "";
+  const [status, setStatus] = useState(initialStatus in STATUS_LABEL ? initialStatus : "");
   const user = useAuthStore((s) => s.user);
   const canUpdate = user?.role === "ADMIN";
   const canDelete = user?.role === "ADMIN";
@@ -41,9 +53,11 @@ export default function EskalasiPage() {
   });
 
   const { data, isLoading } = useQuery({
-    queryKey: ["escalations", { q, page }],
+    queryKey: ["escalations", { q, status, page }],
     queryFn: async () =>
-      (await apiClient.get<PaginatedResult<Escalation>>("/escalations", { params: { q: q || undefined, page, limit: 20 } })).data,
+      (await apiClient.get<PaginatedResult<Escalation>>("/escalations", {
+        params: { q: q || undefined, status: status || undefined, page, limit: 20 },
+      })).data,
   });
   const escalations = data?.items ?? [];
 
@@ -125,8 +139,19 @@ export default function EskalasiPage() {
         </div>
       </div>
 
-      <div className="mb-4">
+      <div className="flex gap-3 mb-4">
         <SearchBar value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Cari nama buronan atau instansi..." />
+        <Select
+          aria-label="Saring status"
+          value={status}
+          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="w-[180px]"
+        >
+          <option value="">Semua status</option>
+          {Object.entries(STATUS_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </Select>
       </div>
 
       <div className="flex flex-col gap-2">

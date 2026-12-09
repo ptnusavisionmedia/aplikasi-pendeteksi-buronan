@@ -1,4 +1,5 @@
 import { env } from "../env";
+import { DetectionEngineError } from "./detection-engine-error";
 
 async function callDetectionEngine<T>(path: string, body: unknown): Promise<T> {
   let res: Response;
@@ -17,15 +18,13 @@ async function callDetectionEngine<T>(path: string, body: unknown): Promise<T> {
       signal: AbortSignal.timeout(20000),
     });
   } catch (err) {
-    throw new Error(
+    throw new DetectionEngineError(
+      503,
       `Tidak bisa menghubungi detection engine — tidak merespons dalam 20 detik (${err instanceof Error ? err.message : err})`
     );
   }
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Detection engine error (${res.status}): ${text}`);
-  }
+  if (!res.ok) throw DetectionEngineError.fromResponse(res.status, await res.text());
   return res.json() as Promise<T>;
 }
 

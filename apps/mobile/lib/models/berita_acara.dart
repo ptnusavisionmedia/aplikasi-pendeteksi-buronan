@@ -28,8 +28,8 @@ class BeritaAcara {
         isi: json['isi'] as String,
         fotoUrl: json['fotoUrl'] as String?,
         status: json['status'] as String,
-        publishedAt: json['publishedAt'] != null ? DateTime.parse(json['publishedAt'] as String) : null,
-        createdAt: DateTime.parse(json['createdAt'] as String),
+        publishedAt: json['publishedAt'] != null ? DateTime.parse(json['publishedAt'] as String).toLocal() : null,
+        createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
         penulisNama: (json['penulis'] as Map<String, dynamic>?)?['nama'] as String?,
       );
 }

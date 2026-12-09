@@ -112,6 +112,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: const Text('Lapor tanpa login →'),
                 ),
               ),
+              Center(
+                child: TextButton(
+                  onPressed: () => context.go('/home'),
+                  child: const Text('Kembali ke Beranda'),
+                ),
+              ),
             ],
           ),
         ),

@@ -2,8 +2,10 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { UserPlus, Upload, UserSearch, X } from "lucide-react";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
+import { uploadFacePhotos } from "@/lib/upload-photos";
 import { Field, Input, Select, PrimaryButton, ErrorText } from "@/components/form";
 
 const MIN_PHOTO_SIZE = 480;
@@ -26,6 +28,7 @@ function readImageDimensions(file: File): Promise<{ width: number; height: numbe
 
 export default function NewBuronanPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({ nama: "", nik: "", nomorKasus: "", tingkatAncaman: "Sedang" });
   const [photos, setPhotos] = useState<{ file: File; previewUrl: string; width: number; height: number }[]>([]);
@@ -76,6 +79,7 @@ export default function NewBuronanPage() {
       // halaman detail (foto bisa ditambahkan/diulang dari sana) daripada membuat duplikat
       // dengan submit ulang form ini. Foto pertama didaftarkan lewat /foto (FR-21: metadata
       // sudut + resolusi) agar jadi foto utama; sisanya lewat /foto/bulk sekaligus.
+      const failures: string[] = [];
       if (photos.length > 0) {
         const [primary, ...rest] = photos;
         const primaryFormData = new FormData();
@@ -86,17 +90,22 @@ export default function NewBuronanPage() {
         primaryFormData.append("height", String(primary.height));
         await apiClient
           .post(`/buronan/${data.id}/foto`, primaryFormData, { headers: { "Content-Type": "multipart/form-data" } })
-          .catch((err) => console.error("Gagal mengunggah foto saat pembuatan buronan:", err));
+          .catch((err) => failures.push(`${primary.file.name}: ${apiErrorMessage(err, "gagal diunggah")}`));
 
         if (rest.length > 0) {
-          const bulkFormData = new FormData();
-          rest.forEach((p) => bulkFormData.append("fotos", p.file));
-          await apiClient
-            .post(`/buronan/${data.id}/foto/bulk`, bulkFormData, { headers: { "Content-Type": "multipart/form-data" } })
-            .catch((err) => console.error("Gagal mengunggah foto tambahan saat pembuatan buronan:", err));
+          const refused = await uploadFacePhotos(data.id, rest.map((p) => p.file)).catch((err) =>
+            apiErrorMessage(err, "Foto tambahan gagal diunggah")
+          );
+          if (refused) failures.push(refused);
         }
       }
 
+      if (failures.length > 0) {
+        window.alert(
+          `Buronan tersimpan, tetapi ada foto yang gagal. ${failures.join("; ")}. Unggah ulang dari halaman detail.`
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: ["buronan"] });
       router.push(`/buronan/${data.id}`);
     } catch (err) {
       setError(apiErrorMessage(err, "Gagal menambahkan buronan"));

@@ -563,7 +563,9 @@ export default function CctvFocusPage() {
       {status === "live" && (
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-5 pb-4 text-center text-[11.5px] font-semibold text-white/70">
           <LegendDot color="var(--color-safe)" label={`< ${Math.round(reportThreshold * 100)}% — rendah`} />
-          <LegendDot color="var(--color-amber)" label={`${Math.round(reportThreshold * 100)}–${Math.round(matchThreshold * 100)}% — mirip`} />
+          {reportThreshold < matchThreshold && (
+            <LegendDot color="var(--color-amber)" label={`${Math.round(reportThreshold * 100)}–${Math.round(matchThreshold * 100)}% — mirip`} />
+          )}
           <LegendDot color="var(--color-coral)" label={`≥ ${Math.round(matchThreshold * 100)}% — otomatis tersimpan ke database`} />
         </div>
       )}

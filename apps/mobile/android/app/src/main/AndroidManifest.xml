@@ -4,6 +4,9 @@
          why a release build could install and launch fine but silently fail every
          network request. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- "Gunakan lokasi saya"; without these the request fails without ever asking the user. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Sigap Buronan"
         android:name="${applicationName}"

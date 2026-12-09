@@ -21,6 +21,10 @@ const createBuronanSchema = z.object({
   tingkatAncaman: z.enum(["Tinggi", "Sedang", "Rendah"]),
 });
 
+const updateStatusSchema = z.object({
+  status: z.enum(["DPO_AKTIF", "TERTANGKAP", "DICABUT"]),
+});
+
 buronanRouter.post(
   "/",
   requireAuth,
@@ -68,11 +72,14 @@ buronanRouter.post(
 );
 
 buronanRouter.get("/", requireAuth, async (req, res) => {
-  const { q, status } = req.query as { q?: string; status?: string };
+  const { q } = req.query as { q?: string };
+  const statusParsed = updateStatusSchema.shape.status.optional().safeParse(req.query.status || undefined);
+  if (!statusParsed.success) return res.status(400).json({ error: "Status tidak dikenal" });
+  const status = statusParsed.data;
   const pagination = parsePagination(req.query as Record<string, unknown>);
 
   const where = {
-    ...(status ? { status: status as any } : {}),
+    ...(status ? { status } : {}),
     ...(q
       ? {
           OR: [
@@ -144,10 +151,6 @@ buronanRouter.delete(
     res.status(204).end();
   }
 );
-
-const updateStatusSchema = z.object({
-  status: z.enum(["DPO_AKTIF", "TERTANGKAP", "DICABUT"]),
-});
 
 buronanRouter.patch(
   "/:id/status",
@@ -236,7 +239,7 @@ buronanRouter.post(
 );
 
 const fotoMetadataSchema = z.object({
-  isPrimary: z.coerce.boolean().optional(),
+  isPrimary: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
   angle: z.enum(["FRONTAL", "SAMPING_KIRI", "SAMPING_KANAN"]).default("FRONTAL"),
   width: z.coerce.number().int().positive(),
   height: z.coerce.number().int().positive(),

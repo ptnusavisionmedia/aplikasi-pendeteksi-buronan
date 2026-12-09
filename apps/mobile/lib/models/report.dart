@@ -14,8 +14,8 @@ class ReportStatus {
   factory ReportStatus.fromJson(Map<String, dynamic> json) => ReportStatus(
         ticketId: json['ticketId'] as String,
         status: json['status'] as String,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        verifiedAt: json['verifiedAt'] != null ? DateTime.parse(json['verifiedAt'] as String) : null,
+        createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+        verifiedAt: json['verifiedAt'] != null ? DateTime.parse(json['verifiedAt'] as String).toLocal() : null,
       );
 
   /// Step index for the 4-stage progress bar on the status screen (Diterima → Diverifikasi → Ditindaklanjuti → Selesai).

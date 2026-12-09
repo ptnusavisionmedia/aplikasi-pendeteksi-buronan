@@ -35,14 +35,15 @@ export function Pagination({
   total: number;
   onPageChange: (page: number) => void;
 }) {
-  if (totalPages <= 1) return null;
+  // Stay visible on a page that no longer exists (items deleted), or there is no way back.
+  if (totalPages <= 1 && page <= 1) return null;
   return (
     <div className="flex items-center justify-between mt-4 text-[12.5px]">
       <span className="text-muted">{total} total</span>
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => onPageChange(Math.max(1, page - 1))}
+          onClick={() => onPageChange(Math.max(1, Math.min(page - 1, totalPages)))}
           disabled={page <= 1}
           className="icon-badge bg-canvas w-8 h-8 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-line transition-colors"
         >

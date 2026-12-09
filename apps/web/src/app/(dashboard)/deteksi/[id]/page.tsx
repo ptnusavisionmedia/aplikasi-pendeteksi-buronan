@@ -3,11 +3,11 @@
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ScanFace, Siren, Download, ExternalLink } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ScanFace, Siren, Download, ExternalLink, ShieldCheck, Check, X } from "lucide-react";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
 import { useAuthStore } from "@/store/auth-store";
-import { Badge, Select, Textarea, PrimaryButton, ErrorText, SuccessText } from "@/components/form";
+import { Badge, Select, Textarea, PrimaryButton, GhostButton, ErrorText, SuccessText } from "@/components/form";
 import { RetryImage } from "@/components/retry-image";
 import { detectionStatusMeta } from "@/lib/detection-status";
 import type { DetectionEvent } from "@/lib/types";
@@ -23,8 +23,9 @@ export default function DetectionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const user = useAuthStore((s) => s.user);
   const canEscalate = user?.role === "ADMIN";
+  const queryClient = useQueryClient();
 
-  const { data: event } = useQuery({
+  const { data: event, isError } = useQuery({
     queryKey: ["detections", id],
     queryFn: async () => (await apiClient.get<DetectionEvent>(`/detections/${id}`)).data,
   });
@@ -40,6 +41,27 @@ export default function DetectionDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [alasan, setAlasan] = useState("");
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+
+  async function onReview(action: "confirm" | "reject") {
+    setReviewError(null);
+    if (action === "reject" && !alasan.trim()) {
+      setReviewError("Isi alasan penolakan dulu.");
+      return;
+    }
+    setReviewing(true);
+    try {
+      await apiClient.patch(`/detections/${id}/${action}`, action === "reject" ? { reason: alasan.trim() } : {});
+    } catch (err) {
+      setReviewError(apiErrorMessage(err, "Gagal menyimpan hasil tinjauan"));
+    } finally {
+      // Also after a failure: "sudah ditinjau" means another officer got there first.
+      await queryClient.invalidateQueries({ queryKey: ["detections"] });
+      setReviewing(false);
+    }
+  }
 
   async function onEscalate(e: React.FormEvent) {
     e.preventDefault();
@@ -56,7 +78,11 @@ export default function DetectionDetailPage() {
     }
   }
 
-  if (!event) return <p className="text-[13px] text-muted">Memuat data...</p>;
+  if (!event) {
+    return <p className="text-[13px] text-muted">{isError ? "Data deteksi tidak ditemukan." : "Memuat data..."}</p>;
+  }
+  const confirmed = event.status === "CONFIRMED_BY_OFFICER";
+  const rejected = event.status === "REJECTED_FALSE_POSITIVE";
 
   const fotoUtama = event.buronan?.fotos?.find((f) => f.isPrimary) ?? event.buronan?.fotos?.[0];
 
@@ -97,7 +123,7 @@ export default function DetectionDetailPage() {
           </div>
         </div>
 
-        {event.buronan && (fotoUtama || event.evidence) && (
+        {(fotoUtama || event.evidence) && (
           <div>
             <div className="text-[12.5px] font-semibold mb-2">Perbandingan Wajah</div>
             <div className="grid grid-cols-2 gap-3">
@@ -106,7 +132,7 @@ export default function DetectionDetailPage() {
                   <div className="text-[11px] text-muted mb-1">Foto buronan terdaftar</div>
                   <RetryImage
                     src={fotoUtama.urlFoto}
-                    alt={event.buronan.nama}
+                    alt={event.buronan?.nama ?? "Buronan"}
                     className="rounded-xl border border-line w-full aspect-square object-cover"
                   />
                 </div>
@@ -147,25 +173,60 @@ export default function DetectionDetailPage() {
       </div>
 
       {canEscalate && (
-        <form onSubmit={onEscalate} className="bento-cell flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Siren className="w-4 h-4 text-coral" />
-            <span className="font-bold text-[14px]">Buat Eskalasi</span>
-          </div>
-          <ErrorText>{error}</ErrorText>
-          <SuccessText>{success}</SuccessText>
-          {!event.evidence && <ErrorText>Eskalasi butuh evidence; belum tersedia untuk deteksi ini.</ErrorText>}
-          <Select required value={instansiTujuanId} onChange={(e) => setInstansiTujuanId(e.target.value)}>
-            <option value="">Pilih instansi tujuan</option>
-            {instansiList?.map((i) => (
-              <option key={i.id} value={i.id}>{i.nama} &middot; {i.wilayah}</option>
-            ))}
-          </Select>
-          <Textarea rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan (opsional)" />
-          <PrimaryButton type="submit" disabled={loading || !event.evidence}>
-            {loading ? "Mengirim..." : "Kirim Eskalasi"}
-          </PrimaryButton>
-        </form>
+        <div className="flex flex-col gap-5">
+          {!confirmed && !rejected && (
+            <div className="bento-cell flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-primary" />
+                <span className="font-bold text-[14px]">Tinjau Kecocokan</span>
+              </div>
+              <p className="text-[12px] text-muted">
+                Bandingkan kedua foto. Eskalasi baru bisa dikirim setelah kecocokan dikonfirmasi petugas.
+              </p>
+              <ErrorText>{reviewError}</ErrorText>
+              <PrimaryButton type="button" onClick={() => onReview("confirm")} disabled={reviewing}>
+                <Check className="w-4 h-4" /> Konfirmasi Cocok
+              </PrimaryButton>
+              <Textarea
+                rows={2}
+                value={alasan}
+                onChange={(e) => setAlasan(e.target.value)}
+                placeholder="Alasan penolakan (wajib bila menolak)"
+              />
+              <GhostButton type="button" onClick={() => onReview("reject")} disabled={reviewing} className="text-coral">
+                <X className="w-4 h-4" /> Tolak (Salah Deteksi)
+              </GhostButton>
+            </div>
+          )}
+
+          {rejected && (
+            <div className="bento-cell text-[12.5px] text-muted">
+              Kecocokan ini sudah ditolak sebagai salah deteksi.
+            </div>
+          )}
+
+          {confirmed && (
+            <form onSubmit={onEscalate} className="bento-cell flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <Siren className="w-4 h-4 text-coral" />
+                <span className="font-bold text-[14px]">Buat Eskalasi</span>
+              </div>
+              <ErrorText>{error}</ErrorText>
+              <SuccessText>{success}</SuccessText>
+              {!event.evidence && <ErrorText>Eskalasi butuh evidence; belum tersedia untuk deteksi ini.</ErrorText>}
+              <Select required value={instansiTujuanId} onChange={(e) => setInstansiTujuanId(e.target.value)}>
+                <option value="">Pilih instansi tujuan</option>
+                {instansiList?.map((i) => (
+                  <option key={i.id} value={i.id}>{i.nama} &middot; {i.wilayah}</option>
+                ))}
+              </Select>
+              <Textarea rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan (opsional)" />
+              <PrimaryButton type="submit" disabled={loading || !event.evidence}>
+                {loading ? "Mengirim..." : "Kirim Eskalasi"}
+              </PrimaryButton>
+            </form>
+          )}
+        </div>
       )}
     </div>
   );

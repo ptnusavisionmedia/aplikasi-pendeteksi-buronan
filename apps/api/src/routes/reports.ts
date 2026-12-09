@@ -6,8 +6,9 @@ import { optionalAuth, requireAuth } from "../middleware/auth";
 import { requireRole } from "../middleware/rbac";
 import { writeAuditLog } from "../services/audit-log";
 import { detectFace } from "../services/detection-engine-client";
+import { findNamedMatches } from "../services/named-matches";
 import { prisma } from "../services/prisma";
-import { uploadEvidenceFile } from "../services/storage";
+import { evidenceRetentionDate, uploadEvidenceFile } from "../services/storage";
 import { parsePagination, paginatedResult } from "../lib/pagination";
 
 export const reportsRouter = Router();
@@ -23,7 +24,8 @@ const reportRateLimit = rateLimit({
 const createReportSchema = z.object({
   lokasi: z.string().min(1),
   deskripsi: z.string().optional(),
-  anonim: z.coerce.boolean().optional(),
+  // Dikirim sebagai teks multipart; z.coerce.boolean() membaca "false" sebagai true.
+  anonim: z.enum(["true", "false"]).optional().transform((value) => value === "true"),
 });
 
 reportsRouter.post("/", reportRateLimit, optionalAuth, upload.single("foto"), async (req, res) => {
@@ -34,7 +36,7 @@ reportsRouter.post("/", reportRateLimit, optionalAuth, upload.single("foto"), as
   const fotoUrl = await uploadEvidenceFile(req.file.buffer, req.file.originalname, req.file.mimetype);
 
   const detectResult = await detectFace({ imageUrl: fotoUrl }).catch(() => ({ candidates: [] }));
-  const best = detectResult.candidates.sort((a, b) => b.confidence - a.confidence)[0];
+  const best = (await findNamedMatches(detectResult.candidates))[0];
 
   // req.user is only set when a logged-in user submits via requireAuth upstream; reports.anonim covers the rest.
   const pelaporId = !parsed.data.anonim ? req.user?.id : undefined;
@@ -52,6 +54,7 @@ reportsRouter.post("/", reportRateLimit, optionalAuth, upload.single("foto"), as
                 buronanId: best.buronanId,
                 confidenceScore: best.confidence,
                 status: "MANUAL_CHECK",
+                evidence: { create: { fileUrl: fotoUrl, retentionUntil: evidenceRetentionDate() } },
               },
             },
           }

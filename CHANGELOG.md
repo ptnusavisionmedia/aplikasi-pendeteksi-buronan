@@ -7,6 +7,24 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 
 ## [Unreleased]
 
+### Fixed (uji menyeluruh — 2026-12-08)
+- **Eskalasi bisa dipakai dari aplikasi:** tombol Konfirmasi/Tolak di detail deteksi (web dan mobile); foto
+  yang cocok dari Periksa Manual dan laporan warga kini tersimpan sebagai evidence.
+- Periksa Manual dan laporan warga tidak lagi menyebut kandidat di bawah ambang lapor, dan menampilkan namanya.
+- Foto close-up/pas foto tidak lagi ditolak "tidak ada wajah".
+- Pilihan "tidak anonim" dan "bukan foto utama" tidak lagi terbaca sebagai "ya".
+- Kesalahan isian dijawab dengan pesan jelas (404/409/422/503), bukan 500.
+- Kamera yang dihapus berhenti disiarkan. "Bersihkan Data" tidak menghapus notifikasi selain kecocokan.
+- Di balik Funnel, batas percobaan dihitung per pengunjung, bukan bersama.
+- Web: gagal unggah foto kini terlihat, klik peta tidak lagi memicu "Lokasi saya", form Lapor tanpa foto
+  memberi pesan, filter status eskalasi, daftar buronan langsung segar.
+- Mobile: jam tampil sesuai zona HP, izin lokasi ditambahkan, sesi tidak terhapus saat server tak terjangkau,
+  pemutar live pulih setelah galat.
+- Warna dan keterangan kemiripan sama di web dan mobile: legenda Mode Fokus mobile dan lencana di Riwayat
+  Deteksi web memakai ambang dari Pengaturan, bukan angka tetap 50%/70%.
+- Lupa password tidak lagi mengaku mengirim email (belum ada penyedia email).
+- Build Android: Android Gradle Plugin 9.1.1 (syarat minimum Flutter 3.50).
+
 ### Security (API terbuka lewat Funnel — 2026-12-08)
 - Token sementara `otp_pending` tidak lagi diterima oleh `requireAuth`, `optionalAuth`, dan `/auth/me`.
 - `ALLOW_PUBLIC_REGISTRATION=false` menutup `POST /auth/register` (403). Bawaannya tetap terbuka.
@@ -15,7 +33,7 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 - `scripts/nyalakan-server.ps1` menyalakan video, mesin deteksi, dan API; `scripts/bangun-apk.ps1`
   membangun APK dengan alamat server dari `PUBLIC_API_URL`.
 - Mobile: Admin yang belum mengaktifkan 2FA kini mendapat kuncinya di layar OTP (sebelumnya hanya web), dan
-  server yang tak terjangkau tidak lagi tampil sebagai "Email atau password salah". Belum dikompilasi.
+  server yang tak terjangkau tidak lagi tampil sebagai "Email atau password salah".
 
 ### Changed (deteksi CCTV — 2026-12-08)
 - **Wajah dikenali dari frame asli kamera** (`services/detection-engine/app/core/face.py`): deteksi tetap pada

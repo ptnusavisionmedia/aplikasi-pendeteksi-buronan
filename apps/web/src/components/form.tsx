@@ -10,6 +10,17 @@ export function Field({ label, children }: { label: string; children: React.Reac
   );
 }
 
+/** Field for controls with their own buttons (map, editor): inside a <label> any click on them
+ * would also press the first button. */
+export function FieldGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5 text-[13px]">
+      <span className="font-semibold text-ink">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserSearch, Upload, ScanFace, Trash2, ArrowLeft, X } from "lucide-react";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
+import { uploadFacePhotos } from "@/lib/upload-photos";
 import { useAuthStore } from "@/store/auth-store";
 import { Badge, Select, ErrorText, GhostButton } from "@/components/form";
 import { RetryImage } from "@/components/retry-image";
@@ -30,14 +31,18 @@ export default function BuronanDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-  const { data: buronan } = useQuery({
+  const { data: buronan, isError } = useQuery({
     queryKey: ["buronan", id],
     queryFn: async () => (await apiClient.get<Buronan & { detectionEvents: DetectionEvent[] }>(`/buronan/${id}`)).data,
   });
 
   async function updateStatus(status: BuronanStatus) {
-    await apiClient.patch(`/buronan/${id}/status`, { status });
-    queryClient.invalidateQueries({ queryKey: ["buronan", id] });
+    try {
+      await apiClient.patch(`/buronan/${id}/status`, { status });
+    } catch (err) {
+      window.alert(apiErrorMessage(err, "Gagal mengubah status"));
+    }
+    queryClient.invalidateQueries({ queryKey: ["buronan"] });
   }
 
   async function onUploadFoto(e: React.ChangeEvent<HTMLInputElement>) {
@@ -46,12 +51,8 @@ export default function BuronanDetailPage() {
     setUploadError(null);
     setUploading(true);
     try {
-      const formData = new FormData();
-      Array.from(files).forEach((f) => formData.append("fotos", f));
-      await apiClient.post(`/buronan/${id}/foto/bulk`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      queryClient.invalidateQueries({ queryKey: ["buronan", id] });
+      setUploadError(await uploadFacePhotos(id, Array.from(files)));
+      queryClient.invalidateQueries({ queryKey: ["buronan"] });
     } catch (err) {
       setUploadError(apiErrorMessage(err, "Gagal mengunggah foto"));
     } finally {
@@ -74,13 +75,16 @@ export default function BuronanDetailPage() {
     try {
       await apiClient.delete(`/buronan/${id}`);
       router.push("/buronan");
+      queryClient.invalidateQueries({ queryKey: ["buronan"] });
     } catch (err) {
       setDeleteError(apiErrorMessage(err, "Gagal menghapus data buronan"));
       setDeleting(false);
     }
   }
 
-  if (!buronan) return <p className="text-[13px] text-muted">Memuat data...</p>;
+  if (!buronan) {
+    return <p className="text-[13px] text-muted">{isError ? "Data buronan tidak ditemukan." : "Memuat data..."}</p>;
+  }
 
   const primaryFoto = buronan.fotos?.find((f) => f.isPrimary) ?? buronan.fotos?.[0];
 

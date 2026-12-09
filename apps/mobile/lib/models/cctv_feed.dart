@@ -44,7 +44,7 @@ class CctvFeed {
         wilayah: json['wilayah'] as String? ?? '-',
         status: json['status'] as String? ?? 'OFFLINE',
         mirror: json['mirror'] as bool? ?? false,
-        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
       );
     } catch (err) {
       // A malformed/missing `id` is the one field we can't sensibly default — surface a

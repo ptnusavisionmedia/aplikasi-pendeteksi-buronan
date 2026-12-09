@@ -6,7 +6,7 @@ import { Newspaper, Pencil, Plus, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
 import { useAuthStore } from "@/store/auth-store";
-import { Field, Input, Textarea, Select, PrimaryButton, GhostButton, ErrorText, Badge } from "@/components/form";
+import { Field, FieldGroup, Input, Textarea, Select, PrimaryButton, GhostButton, ErrorText, Badge } from "@/components/form";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Modal } from "@/components/modal";
 import { RetryImage } from "@/components/retry-image";
@@ -158,9 +158,9 @@ export default function BeritaAcaraPage() {
             <Field label="Ringkasan (ditampilkan di daftar)">
               <Textarea required rows={2} value={form.ringkasan} onChange={(e) => setForm({ ...form, ringkasan: e.target.value })} />
             </Field>
-            <Field label="Isi lengkap (markdown)">
+            <FieldGroup label="Isi lengkap (markdown)">
               <MarkdownEditor value={form.isi} onChange={(isi) => setForm({ ...form, isi })} />
-            </Field>
+            </FieldGroup>
             <Field label="Foto (opsional)">
               <input ref={fileRef} type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="text-[12.5px]" />
               {editing?.fotoUrl && !photo && (

@@ -59,7 +59,7 @@ String apiErrorMessage(Object error, [String fallback = 'Terjadi kesalahan, coba
       DioExceptionType.connectionError,
     ];
     if (unreachable.contains(error.type)) {
-      return 'Tidak bisa menghubungi server. Periksa internet dan pastikan Tailscale aktif.';
+      return 'Tidak bisa menghubungi server. Periksa internet Anda, atau komputer server sedang mati.';
     }
     final data = error.response?.data;
     if (data is Map && data['error'] is String) return data['error'] as String;

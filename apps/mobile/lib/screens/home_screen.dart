@@ -48,7 +48,11 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () async => ref.refresh(homeBeritaAcaraProvider),
+          onRefresh: () async {
+            ref.invalidate(unreadNotificationCountProvider);
+            ref.invalidate(homeBeritaAcaraProvider);
+            await ref.read(homeBeritaAcaraProvider.future);
+          },
           child: CustomScrollView(
             slivers: [
               SliverPadding(

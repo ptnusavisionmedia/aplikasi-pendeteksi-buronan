@@ -44,8 +44,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final dio = ref.read(dioProvider);
       final response = await dio.get('/auth/me', options: Options(headers: {'Authorization': 'Bearer $token'}));
       state = AuthState(token: token, user: AppUser.fromJson(response.data as Map<String, dynamic>), loading: false);
-    } catch (_) {
-      await SecureStorage.clearToken();
+    } catch (err) {
+      // Only a rejected token ends the session. A server that can't be reached right now (computer
+      // asleep, no signal) keeps the token for the next start.
+      final status = err is DioException ? err.response?.statusCode : null;
+      if (status == 401 || status == 404) await SecureStorage.clearToken();
       state = const AuthState(loading: false);
     }
   }

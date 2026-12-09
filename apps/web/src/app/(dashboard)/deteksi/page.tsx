@@ -15,10 +15,8 @@ import type { DetectionEvent, PaginatedResult } from "@/lib/types";
 
 interface ManualCheckResult {
   matched: boolean;
-  candidates: { buronanId: string; confidence: number }[];
+  candidates: { buronanId: string; nama: string; confidence: number }[];
 }
-
-const HIGH_CONFIDENCE = 0.7;
 
 /** Riwayat deteksi wajah lintas semua kamera, ditampilkan sebagai card foto + persentase
  * kemiripan, plus pemeriksaan manual lewat upload foto. */
@@ -39,6 +37,13 @@ export default function DeteksiPage() {
       (await apiClient.get<PaginatedResult<DetectionEvent>>("/detections", { params: { q: q || undefined, page, limit: 24 } })).data,
   });
   const detections = data?.items ?? [];
+
+  // Lencana merah memakai ambang kecocokan dari Pengaturan, sama seperti warna kotak CCTV live.
+  const { data: settings } = useQuery({
+    queryKey: ["settings"],
+    queryFn: async () => (await apiClient.get<{ detectionMatchThreshold: number }>("/settings")).data,
+  });
+  const matchThreshold = settings?.detectionMatchThreshold ?? 0.7;
 
   async function onManualCheck(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -124,7 +129,15 @@ export default function DeteksiPage() {
             {checkResult.matched ? (
               <>
                 <span className="font-bold">Kandidat ditemukan:</span>{" "}
-                {checkResult.candidates.map((c) => `${Math.round(c.confidence * 100)}%`).join(", ")}
+                {checkResult.candidates.map((c, i) => (
+                  <span key={c.buronanId}>
+                    {i > 0 && ", "}
+                    <Link href={`/buronan/${c.buronanId}`} className="font-semibold text-primary hover:underline">
+                      {c.nama}
+                    </Link>{" "}
+                    ({Math.round(c.confidence * 100)}%)
+                  </span>
+                ))}
               </>
             ) : (
               "Tidak ada kecocokan ditemukan."
@@ -146,7 +159,7 @@ export default function DeteksiPage() {
           // buronan — evidence baru akurat menunjukkan kondisi/angle nyata saat tertangkap kamera.
           const fotoCapture = d.evidence?.fileUrl;
           const pct = Math.round(d.confidenceScore * 100);
-          const isHighConfidence = d.confidenceScore >= HIGH_CONFIDENCE;
+          const isHighConfidence = d.confidenceScore >= matchThreshold;
           return (
             <Link
               key={d.id}

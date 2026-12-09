@@ -45,7 +45,7 @@ class Buronan {
         fotos: (json['fotos'] as List? ?? [])
             .map((e) => BuronanFoto.fromJson(e as Map<String, dynamic>))
             .toList(),
-        createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'] as String) : null,
+        createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'] as String)?.toLocal() : null,
       );
 }
 
@@ -70,7 +70,7 @@ class BuronanDetectionSummary {
         id: json['id'] as String,
         confidenceScore: (json['confidenceScore'] as num).toDouble(),
         status: json['status'] as String,
-        detectedAt: DateTime.tryParse(json['detectedAt'] as String? ?? '') ?? DateTime.now(),
+        detectedAt: DateTime.tryParse(json['detectedAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
       );
 }
 

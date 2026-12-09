@@ -67,7 +67,7 @@ class DetectionEvent {
         buronanId: json['buronanId'] as String?,
         confidenceScore: (json['confidenceScore'] as num).toDouble(),
         status: json['status'] as String,
-        detectedAt: DateTime.parse(json['detectedAt'] as String),
+        detectedAt: DateTime.parse(json['detectedAt'] as String).toLocal(),
         buronan: json['buronan'] != null ? BuronanRef.fromJson(json['buronan'] as Map<String, dynamic>) : null,
         cctvFeed: json['cctvFeed'] != null ? CctvFeedRef.fromJson(json['cctvFeed'] as Map<String, dynamic>) : null,
         evidence: json['evidence'] != null ? EvidenceRef.fromJson(json['evidence'] as Map<String, dynamic>) : null,

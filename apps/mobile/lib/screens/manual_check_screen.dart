@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../core/api_client.dart';
 import '../core/theme.dart';
@@ -117,9 +118,14 @@ class _ManualCheckScreenState extends ConsumerState<ManualCheckScreen> {
                               final confidence = ((c['confidence'] as num) * 100).round();
                               return Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 3),
-                                child: Text('Confidence: $confidence%', style: const TextStyle(fontSize: 13)),
+                                child: Text('${c['nama']} · $confidence%', style: const TextStyle(fontSize: 13)),
                               );
                             }),
+                            if (_result?['detectionEventId'] != null)
+                              TextButton(
+                                onPressed: () => context.push('/detection/${_result!['detectionEventId']}'),
+                                child: const Text('Lihat detail'),
+                              ),
                           ],
                         )
                       : const Text('Tidak ada kecocokan ditemukan.', style: TextStyle(color: AppColors.muted)),

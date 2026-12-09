@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,7 +35,8 @@ class BeritaAcaraDetailScreen extends ConsumerWidget {
         loading: () => preloaded != null
             ? _DetailBody(item: preloaded!)
             : const Center(child: CircularProgressIndicator()),
-        error: (err, _) => preloaded != null
+        // The list's copy covers a bad connection, not an article that has since been withdrawn.
+        error: (err, _) => preloaded != null && !(err is DioException && err.response?.statusCode == 404)
             ? _DetailBody(item: preloaded!)
             : Center(
                 child: Padding(

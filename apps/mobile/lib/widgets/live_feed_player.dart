@@ -62,15 +62,18 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
   }
 
   Future<void> _init() async {
+    VideoPlayerController? controller;
     try {
       final dio = ref.read(dioProvider);
       final response = await dio.post('/cctv-feeds/${widget.feedId}/live');
+      // The card may be gone by now; a player created after dispose() would never be closed.
+      if (!mounted) return;
       final hlsUrl = response.data['hlsUrl'] as String;
 
       // Live stream — TIDAK pernah di-loop, lihat catatan di versi lama cctv_live_screen.dart:
       // setLooping(true) membuat pemutar melompat balik ke awal buffer alih-alih menunggu
       // segmen baru begitu mencapai ujung window yang sudah di-buffer.
-      final controller = VideoPlayerController.networkUrl(Uri.parse(hlsUrl));
+      controller = VideoPlayerController.networkUrl(Uri.parse(hlsUrl));
       _controller = controller;
       await controller.initialize();
       await controller.play();
@@ -81,7 +84,10 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
       setState(() {});
       if (widget.showDetection) _startDetectionPolling();
     } catch (err) {
-      if (mounted) setState(() => _error = 'Gagal memutar video — kamera mungkin sedang tidak tersedia.');
+      if (!mounted) return;
+      if (identical(_controller, controller)) _controller = null;
+      controller?.dispose();
+      setState(() => _error = 'Gagal memutar video — kamera mungkin sedang tidak tersedia.');
     }
   }
 
@@ -117,7 +123,13 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
 
   void _checkStall() {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized || !mounted) return;
+    if (controller == null || !mounted) return;
+    // A player that failed also reports itself as not initialized, so this check comes first.
+    if (controller.value.hasError) {
+      _reconnect();
+      return;
+    }
+    if (!controller.value.isInitialized) return;
     final position = controller.value.position;
     final stalled = controller.value.isPlaying && position == _lastPosition;
     _lastPosition = position;
@@ -175,14 +187,16 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: widget.compact ? 10.5 : 12.5),
                 ),
-                if (!widget.compact) ...[
-                  const SizedBox(height: 16),
-                  OutlinedButton(
-                    onPressed: _retry,
-                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38)),
-                    child: const Text('Coba Lagi'),
+                SizedBox(height: widget.compact ? 6 : 16),
+                OutlinedButton(
+                  onPressed: _retry,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white38),
+                    visualDensity: widget.compact ? VisualDensity.compact : null,
                   ),
-                ],
+                  child: const Text('Coba Lagi'),
+                ),
               ],
             ),
           ),

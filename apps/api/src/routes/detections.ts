@@ -7,6 +7,7 @@ import { requireRole } from "../middleware/rbac";
 import { enqueueNotificationJob } from "../jobs/notification-queue";
 import { detectFace } from "../services/detection-engine-client";
 import { assessLiveness } from "../services/liveness";
+import { findNamedMatches } from "../services/named-matches";
 import { CCTV_FEED_PUBLIC_SELECT } from "../services/cctv-feed-view";
 import { prisma } from "../services/prisma";
 import { writeAuditLog } from "../services/audit-log";
@@ -45,7 +46,8 @@ detectionsRouter.post(
   const imageUrl = await uploadEvidenceFile(req.file.buffer, req.file.originalname, req.file.mimetype);
   const result = await detectFace({ imageUrl });
 
-  const best = result.candidates.sort((a, b) => b.confidence - a.confidence)[0];
+  const matches = await findNamedMatches(result.candidates);
+  const best = matches[0];
   if (!best) return res.json({ matched: false, candidates: [] });
 
   const confidenceThreshold = await getConfidenceThreshold();
@@ -54,10 +56,13 @@ detectionsRouter.post(
       buronanId: best.buronanId,
       confidenceScore: best.confidence,
       status: best.confidence >= confidenceThreshold ? "MANUAL_CHECK" : "LOW_CONFIDENCE",
+      // FR-12: foto yang cocok disimpan sebagai evidence — petugas butuh membandingkannya, dan
+      // eskalasi tidak bisa dikirim tanpanya.
+      evidence: { create: { fileUrl: imageUrl, retentionUntil: evidenceRetentionDate() } },
     },
   });
 
-  res.json({ matched: true, detectionEventId: event.id, candidates: result.candidates });
+  res.json({ matched: true, detectionEventId: event.id, candidates: matches });
 });
 
 const devSimulateRateLimit = rateLimit({
@@ -94,7 +99,8 @@ detectionsRouter.post(
 
     const imageUrl = await uploadEvidenceFile(req.file.buffer, req.file.originalname, req.file.mimetype);
     const result = await detectFace({ imageUrl });
-    const best = result.candidates.sort((a, b) => b.confidence - a.confidence)[0];
+    const matches = await findNamedMatches(result.candidates);
+    const best = matches[0];
 
     if (!best) return res.json({ matched: false, candidates: [] });
 
@@ -111,7 +117,7 @@ detectionsRouter.post(
     // Deliberately no evidence.create / enqueueNotificationJob here — a dev simulation frame
     // must never produce a real evidence record or page a real officer.
 
-    res.json({ matched: true, detectionEventId: event.id, candidates: result.candidates, sourceType: feed.sourceType });
+    res.json({ matched: true, detectionEventId: event.id, candidates: matches, sourceType: feed.sourceType });
   }
 );
 
@@ -295,6 +301,9 @@ detectionsRouter.get("/", requireAuth, async (req, res) => {
     q?: string;
   };
   const pagination = parsePagination(req.query as Record<string, unknown>);
+  if ([from, to].some((value) => value && Number.isNaN(Date.parse(value)))) {
+    return res.status(400).json({ error: "Format tanggal tidak dikenali" });
+  }
 
   // FR-25: dev/staging webcam simulation feeds are hidden from the production dashboard
   // unless explicitly asked for. Events with no CCTV feed at all (community reports, manual
@@ -403,7 +412,8 @@ detectionsRouter.delete("/clear", requireAuth, requireRole("ADMIN"), async (req,
 
   await prisma.$transaction([
     prisma.appeal.deleteMany({}),
-    prisma.notification.deleteMany({}),
+    // Hanya notifikasi kecocokan; kabar buronan dan berita acara tidak ikut terhapus.
+    prisma.notification.deleteMany({ where: { detectionEventId: { not: null } } }),
     prisma.escalation.deleteMany({}),
     prisma.evidence.deleteMany({}),
     prisma.detectionEvent.deleteMany({}),

@@ -69,7 +69,7 @@ export default function LaporPage() {
               </div>
               <ErrorText>{error}</ErrorText>
 
-              <input ref={fileRef} type="file" accept="image/*" required className="hidden" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
+              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}

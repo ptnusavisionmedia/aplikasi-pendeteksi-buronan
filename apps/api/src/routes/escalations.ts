@@ -15,6 +15,10 @@ function visibilityWhere(user: Express.Request["user"]) {
   return user!.role === "ADMIN" ? undefined : { dibuatOlehId: user!.id };
 }
 
+const updateEscalationSchema = z.object({
+  status: z.enum(["PENDING", "DITINDAKLANJUTI", "SELESAI"]),
+});
+
 const createEscalationSchema = z.object({
   detectionEventId: z.string().uuid(),
   instansiTujuanId: z.string().uuid(),
@@ -61,11 +65,14 @@ escalationsRouter.post(
 
 escalationsRouter.get("/", requireAuth, async (req, res) => {
   const { q } = req.query as { q?: string };
+  const statusParsed = updateEscalationSchema.shape.status.optional().safeParse(req.query.status || undefined);
+  if (!statusParsed.success) return res.status(400).json({ error: "Status tidak dikenal" });
   const pagination = parsePagination(req.query as Record<string, unknown>);
   const visibility = visibilityWhere(req.user);
 
   const where = {
     ...(visibility ?? {}),
+    ...(statusParsed.data ? { status: statusParsed.data } : {}),
     ...(q
       ? {
           AND: [
@@ -123,10 +130,6 @@ escalationsRouter.get("/:id", requireAuth, async (req, res) => {
   if (!canView) return res.status(403).json({ error: "Tidak punya akses ke eskalasi ini" });
 
   res.json(escalation);
-});
-
-const updateEscalationSchema = z.object({
-  status: z.enum(["PENDING", "DITINDAKLANJUTI", "SELESAI"]),
 });
 
 escalationsRouter.delete("/:id", requireAuth, requireRole("ADMIN"), async (req, res) => {

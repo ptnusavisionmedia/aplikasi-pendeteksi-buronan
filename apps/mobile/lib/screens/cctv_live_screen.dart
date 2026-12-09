@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../models/cctv_feed.dart';
+import '../models/live_detection_settings.dart';
+import '../state/cctv_live_provider.dart';
 import '../widgets/back_button.dart';
 import '../widgets/live_feed_player.dart';
 
@@ -45,22 +48,30 @@ class CctvLiveScreen extends StatelessWidget {
 }
 
 /// Keterangan warna kotak deteksi — sama seperti legenda yang ditampilkan dashboard web di Mode
-/// Fokus, supaya petugas yang terbiasa dengan web tidak bingung melihat warna di mobile.
-class _TierLegend extends StatelessWidget {
+/// Fokus, supaya petugas yang terbiasa dengan web tidak bingung melihat warna di mobile. Angkanya
+/// memakai ambang yang sama dengan pewarna kotak (Pengaturan di web), bukan angka tetap.
+class _TierLegend extends ConsumerWidget {
   const _TierLegend();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(liveDetectionSettingsProvider).maybeWhen(
+          data: (s) => s,
+          orElse: () => const LiveDetectionSettings.fallback(),
+        );
+    final report = (settings.reportThreshold * 100).round();
+    final match = (settings.matchThreshold * 100).round();
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Wrap(
         spacing: 14,
         runSpacing: 6,
         alignment: WrapAlignment.center,
-        children: const [
-          _LegendDot(color: AppColors.safe, label: '< 50% — rendah'),
-          _LegendDot(color: AppColors.amber, label: '50–70% — mirip'),
-          _LegendDot(color: AppColors.coral, label: '≥ 70% — otomatis tersimpan ke database'),
+        children: [
+          _LegendDot(color: AppColors.safe, label: '< $report% — rendah'),
+          if (report < match) _LegendDot(color: AppColors.amber, label: '$report–$match% — mirip'),
+          _LegendDot(color: AppColors.coral, label: '≥ $match% — otomatis tersimpan ke database'),
         ],
       ),
     );

@@ -143,7 +143,16 @@ def extract_embedding(image_bytes: bytes) -> FaceMatch:
     if image is None:
         raise NoFaceDetectedError("File bukan gambar yang valid")
 
-    faces = get_face_app().get(_normalize_lighting(image))
+    normalized = _normalize_lighting(image)
+    faces = get_face_app().get(normalized)
+    offset = 0
+    if not faces:
+        # The detector misses a face that fills the whole picture (ID photo, close selfie); with
+        # empty space around it, it finds it.
+        offset = max(image.shape[:2]) // 2
+        faces = get_face_app().get(
+            cv2.copyMakeBorder(normalized, offset, offset, offset, offset, cv2.BORDER_CONSTANT)
+        )
     if not faces:
         raise NoFaceDetectedError("Tidak ada wajah terdeteksi pada foto")
 
@@ -153,7 +162,7 @@ def extract_embedding(image_bytes: bytes) -> FaceMatch:
         raise LowQualityFaceError("Resolusi wajah terlalu kecil, mohon unggah foto yang lebih jelas")
 
     embedding = face.normed_embedding.astype(np.float32)
-    return FaceMatch(embedding=embedding, bbox=tuple(float(v) for v in face.bbox))
+    return FaceMatch(embedding=embedding, bbox=tuple(float(v) - offset for v in face.bbox))
 
 
 def _downscale_for_detection(frame: np.ndarray) -> np.ndarray:

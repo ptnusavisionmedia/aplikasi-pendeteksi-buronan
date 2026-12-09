@@ -39,7 +39,13 @@ notificationsRouter.get("/", requireAuth, async (req, res) => {
     prisma.notification.count({ where }),
   ]);
 
-  res.json(paginatedResult(notifications, total, pagination));
+  // Berita yang sudah ditarik (draf/arsip) tidak boleh tetap terbaca lewat notifikasi lamanya.
+  const items =
+    req.user!.role === "ADMIN"
+      ? notifications
+      : notifications.map((n) => (n.beritaAcara && n.beritaAcara.status !== "TERBIT" ? { ...n, beritaAcara: null } : n));
+
+  res.json(paginatedResult(items, total, pagination));
 });
 
 // Dipakai badge titik merah di ikon lonceng Home mobile/web — ringan (cuma count), jadi aman

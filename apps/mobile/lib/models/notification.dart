@@ -46,7 +46,7 @@ class AppNotification {
         channel: json['channel'] as String,
         status: json['status'] as String,
         isRead: json['isRead'] as bool? ?? false,
-        createdAt: DateTime.parse(json['createdAt'] as String),
+        createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
         detectionEvent: json['detectionEvent'] != null
             ? DetectionEvent.fromJson(json['detectionEvent'] as Map<String, dynamic>)
             : null,

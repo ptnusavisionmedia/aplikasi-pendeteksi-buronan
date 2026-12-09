@@ -7,7 +7,7 @@ import { computeCameraAccuracy } from "../services/camera-accuracy";
 import { cctvFeedSelectFor } from "../services/cctv-feed-view";
 import { getOrCreateSettings } from "./settings";
 import { checkCctvFeed, getLiveDetection, startCctvFeed, stopCctvFeed } from "../services/detection-engine-client";
-import { ensureLivePath, liveHlsUrl, liveRtspUrl, liveWhepUrl } from "../services/mediamtx-client";
+import { ensureLivePath, liveHlsUrl, liveRtspUrl, liveWhepUrl, removeLivePath } from "../services/mediamtx-client";
 import { ptzMove, ptzSnapshot, ptzStop, type PtzDirection } from "../services/ptz-client";
 import { uploadEvidenceFile } from "../services/storage";
 import { env } from "../env";
@@ -168,6 +168,7 @@ cctvRouter.delete(
     // Stop the detection-engine capture loop before deleting the row — otherwise the in-memory
     // loop keeps running against a feed id that no longer exists in the database.
     await stopCctvFeed(feed.id).catch((err) => console.error(`Gagal stop feed ${feed.id} sebelum hapus:`, err));
+    await removeLivePath(feed.id).catch((err) => console.error(`Gagal menutup aliran video feed ${feed.id}:`, err));
 
     // detection_events.cctvFeedId is nullable (ON DELETE SET NULL), so past detection history
     // for this camera stays intact, just no longer attributed to a live feed.

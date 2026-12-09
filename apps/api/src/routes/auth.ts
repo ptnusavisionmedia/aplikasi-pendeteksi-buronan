@@ -137,7 +137,7 @@ authRouter.post("/forgot-password", async (req, res) => {
     // TODO: wire up a real email/SMS provider. For now, log the link so it's visible in dev.
     console.log(`[dev] Reset password link for ${user.email}: /reset-password?token=${resetToken}`);
   }
-  res.json({ message: "Jika email terdaftar, link reset password telah dikirim" });
+  res.json({ message: "Jika email terdaftar, permintaan reset dicatat. Hubungi pengelola sistem untuk mendapatkan link-nya." });
 });
 
 const resetPasswordSchema = z.object({
@@ -168,15 +168,19 @@ authRouter.get("/me", async (req, res) => {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return res.status(401).json({ error: "Missing bearer token" });
 
+  let userId: string;
   try {
-    const payload = verifySessionToken(header.slice("Bearer ".length));
-    const user = await prisma.user.findUnique({
-      where: { id: payload.id },
-      select: { id: true, email: true, nama: true, role: true, wilayahScope: true, instansiId: true },
-    });
-    if (!user) return res.status(404).json({ error: "User tidak ditemukan" });
-    res.json(user);
+    userId = verifySessionToken(header.slice("Bearer ".length)).id;
   } catch {
-    res.status(401).json({ error: "Token tidak valid" });
+    return res.status(401).json({ error: "Token tidak valid" });
   }
+
+  // Di luar try: database yang sedang tidak terjangkau harus jadi 503, bukan 401 yang membuat
+  // aplikasi membuang sesi tersimpan.
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, nama: true, role: true, wilayahScope: true, instansiId: true },
+  });
+  if (!user) return res.status(404).json({ error: "User tidak ditemukan" });
+  res.json(user);
 });

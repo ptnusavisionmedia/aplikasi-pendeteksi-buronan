@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <div>
         <h1 className="text-[18px] font-extrabold tracking-tight">Lupa password</h1>
-        <p className="text-muted text-[12.5px] mt-1">Kami akan mengirim link reset ke email Anda.</p>
+        <p className="text-muted text-[12.5px] mt-1">Pengiriman email otomatis belum tersedia. Setelah mengirim permintaan ini, hubungi pengelola sistem untuk mendapatkan link reset.</p>
       </div>
       <ErrorText>{error}</ErrorText>
       <SuccessText>{success}</SuccessText>
@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
       </Field>
       <PrimaryButton type="submit" disabled={loading}>
         <Mail className="w-4 h-4" />
-        {loading ? "Mengirim..." : "Kirim link reset"}
+        {loading ? "Mengirim..." : "Minta link reset"}
       </PrimaryButton>
       <p className="text-[12.5px] text-muted text-center">
         <Link href="/login" className="font-semibold text-primary hover:underline">

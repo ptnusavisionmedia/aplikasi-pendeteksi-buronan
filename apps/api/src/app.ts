@@ -20,6 +20,10 @@ import { errorHandler } from "./services/error-handler";
 
 export const app = express();
 
+// Funnel/Serve meneruskan permintaan dari komputer ini sendiri. Tanpa ini semua pengunjung terbaca
+// sebagai 127.0.0.1 dan berbagi satu jatah pembatas laju.
+app.set("trust proxy", "loopback");
+
 app.use(cors());
 app.use(express.json());
 

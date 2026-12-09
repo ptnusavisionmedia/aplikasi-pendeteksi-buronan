@@ -23,7 +23,7 @@ if ($built -ne 0) { exit $built }
 
 $apk = Join-Path $root 'apps\mobile\build\app\outputs\flutter-apk\app-release.apk'
 Write-Host "APK: $apk"
-Write-Host "Server: $apiUrl (HP harus menyalakan Tailscale)"
+Write-Host "Server: $apiUrl (komputer server harus menyala; tanpa Funnel, HP juga perlu Tailscale)"
 
 if ((Get-Command adb -ErrorAction SilentlyContinue) -and (adb devices | Select-String "`tdevice$")) {
     adb install -r $apk

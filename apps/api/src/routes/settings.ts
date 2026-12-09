@@ -40,17 +40,19 @@ settingsRouter.patch("/", requireAuth, requireRole("ADMIN"), async (req, res) =>
   const parsed = updateSettingsSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
+  const current = await getOrCreateSettings(); // also ensures the row exists before patching
+  const { detectionReportThreshold, detectionMatchThreshold } = parsed.data;
+  // Dibandingkan dengan nilai tersimpan juga: mengubah satu ambang saja bisa membalik urutannya.
   if (
-    parsed.data.detectionReportThreshold !== undefined &&
-    parsed.data.detectionMatchThreshold !== undefined &&
-    parsed.data.detectionReportThreshold > parsed.data.detectionMatchThreshold
+    (detectionReportThreshold !== undefined || detectionMatchThreshold !== undefined) &&
+    (detectionReportThreshold ?? current.detectionReportThreshold) >
+      (detectionMatchThreshold ?? current.detectionMatchThreshold)
   ) {
     return res.status(400).json({
       error: "Ambang batas laporan tidak boleh lebih tinggi dari ambang batas kecocokan terkonfirmasi",
     });
   }
 
-  await getOrCreateSettings(); // ensure the row exists before patching
   const updated = await prisma.systemSetting.update({ where: { id: "default" }, data: parsed.data });
   res.json(updated);
 });

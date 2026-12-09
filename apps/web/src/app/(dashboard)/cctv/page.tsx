@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Maximize2, Pencil, Plus, Trash2, Wifi } from "lucide-react";
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
 import { useAuthStore } from "@/store/auth-store";
-import { Field, Input, Select, Checkbox, PrimaryButton, GhostButton, ErrorText, Badge } from "@/components/form";
+import { Field, FieldGroup, Input, Select, Checkbox, PrimaryButton, GhostButton, ErrorText, Badge } from "@/components/form";
 import { Modal } from "@/components/modal";
 import { LiveFeedVideo } from "@/components/live-feed-video";
 import type { CctvFeed } from "@/lib/types";
@@ -329,13 +329,13 @@ export default function CctvPage() {
                   placeholder="mis. Jakarta Selatan"
                 />
               </Field>
-              <Field label="Titik lokasi di peta">
+              <FieldGroup label="Titik lokasi di peta">
                 <MapPicker
                   lat={form.lat}
                   lng={form.lng}
                   onChange={(lat, lng) => setForm((f) => ({ ...f, lat, lng }))}
                 />
-              </Field>
+              </FieldGroup>
             </div>
 
             <div className="h-px bg-line" />
