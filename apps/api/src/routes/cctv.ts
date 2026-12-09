@@ -6,7 +6,14 @@ import { writeAuditLog } from "../services/audit-log";
 import { computeCameraAccuracy } from "../services/camera-accuracy";
 import { cctvFeedSelectFor } from "../services/cctv-feed-view";
 import { getOrCreateSettings } from "./settings";
-import { checkCctvFeed, getLiveDetection, startCctvFeed, stopCctvFeed } from "../services/detection-engine-client";
+import { createCctvFeedWatcher } from "../services/cctv-feed-watch";
+import {
+  checkCctvFeed,
+  getLiveDetection,
+  getRunningCctvFeedIds,
+  startCctvFeed,
+  stopCctvFeed,
+} from "../services/detection-engine-client";
 import { ensureLivePath, liveHlsUrl, liveRtspUrl, liveWhepUrl, removeLivePath } from "../services/mediamtx-client";
 import { ptzMove, ptzSnapshot, ptzStop, type PtzDirection } from "../services/ptz-client";
 import { uploadEvidenceFile } from "../services/storage";
@@ -38,32 +45,28 @@ async function startDetection(feedId: string, urlStream: string): Promise<void> 
   await startCctvFeed(feedId, liveRtspUrl(feedId));
 }
 
+/** How often the engine is asked which cameras it is watching (see cctv-feed-watch.ts). */
+const FEED_WATCH_INTERVAL_MS = 15_000;
+
 /**
- * Re-arms every ACTIVE feed's detection-engine capture loop on API boot. The loop only lives in
- * detection-engine's process memory, so a plain restart of either process (deploy, crash, dev
- * server reload) silently drops it while the feed still shows ACTIVE/"Terhubung" in the
+ * Keeps every ACTIVE feed's detection-engine capture loop running, from API boot onwards. The loop
+ * only lives in detection-engine's process memory, so starting the engine after the API, or a crash
+ * of either process, silently drops it while the feed still shows ACTIVE/"Terhubung" in the
  * dashboard — Cek Koneksi and the status badge test the camera/DB, not whether anything is
- * actually consuming its stream, so live detection can go dark with zero visible signal.
+ * actually consuming its stream. A check every few seconds puts the cameras back by itself.
  */
-export async function armActiveCctvFeeds(attemptsLeft = 5, retryDelayMs = 15_000): Promise<void> {
-  let failed = false;
-  try {
-    const feeds = await prisma.cCTVFeed.findMany({ where: { status: "ACTIVE" } });
-    for (const feed of feeds) {
-      await startDetection(feed.id, feed.urlStream).catch((err) => {
-        failed = true;
-        console.error(`Gagal mengaktifkan ulang deteksi untuk feed ${feed.id}:`, err);
-      });
-    }
-  } catch (err) {
-    failed = true;
-    console.error("Gagal mengaktifkan ulang feed CCTV:", err);
-  }
-  // Sesaat setelah komputer menyala, database atau mesin deteksi bisa belum siap menjawab. Tanpa
-  // dicoba lagi, kamera tampak ACTIVE padahal tidak ada yang memantau.
-  if (failed && attemptsLeft > 1) {
-    setTimeout(() => void armActiveCctvFeeds(attemptsLeft - 1, retryDelayMs * 2), retryDelayMs);
-  }
+export function startCctvFeedWatch(): void {
+  const watcher = createCctvFeedWatcher({
+    listActiveFeeds: () => prisma.cCTVFeed.findMany({ where: { status: "ACTIVE" }, select: { id: true, urlStream: true } }),
+    runningFeedIds: getRunningCctvFeedIds,
+    arm: (feed) => startDetection(feed.id, feed.urlStream),
+    log: {
+      info: (message) => console.log(message),
+      error: (message, err) => console.error(message, err ?? ""),
+    },
+  });
+  void watcher.tick();
+  setInterval(() => void watcher.tick(), FEED_WATCH_INTERVAL_MS).unref();
 }
 
 const createFeedSchema = z.object({

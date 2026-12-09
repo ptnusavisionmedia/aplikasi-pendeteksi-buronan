@@ -1,16 +1,16 @@
 import { env } from "../env";
 import { DetectionEngineError } from "./detection-engine-error";
 
-async function callDetectionEngine<T>(path: string, body: unknown): Promise<T> {
+async function callDetectionEngine<T>(path: string, body: unknown, method: "POST" | "GET" = "POST"): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${env.detectionEngineUrl}${path}`, {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         "X-Internal-Api-Key": env.detectionEngineApiKey,
       },
-      body: JSON.stringify(body),
+      body: method === "GET" ? undefined : JSON.stringify(body),
       // Generous, but bounded — detection-engine's own check_feed() guarantees a reply within
       // its internal 12s timeout, so this only ever trips if detection-engine itself is down or
       // wedged, in which case callers (e.g. the CCTV list's auto "Cek Koneksi") should get an
@@ -58,6 +58,12 @@ export function startCctvFeed(feedId: string, rtspUrl: string) {
   return callDetectionEngine<{ ok: boolean }>(`/internal/cctv-feeds/${feedId}/start`, { rtspUrl });
 }
 
+/** Feed ids whose capture loop is alive in detection-engine right now. */
+export async function getRunningCctvFeedIds(): Promise<string[]> {
+  const { feedIds } = await callDetectionEngine<{ feedIds: string[] }>("/internal/cctv-feeds/running", undefined, "GET");
+  return feedIds;
+}
+
 export function stopCctvFeed(feedId: string) {
   return callDetectionEngine<{ ok: boolean }>(`/internal/cctv-feeds/${feedId}/stop`, {});
 }
@@ -81,6 +87,8 @@ export interface DetectedFace {
   buronanId?: string;
   ageSeconds: number;
   loiterSeconds?: number | null;
+  /** A followed body rather than a visible face (see person_tracks.py in detection-engine). */
+  tracked?: boolean;
 }
 
 export interface LiveDetectionResult {

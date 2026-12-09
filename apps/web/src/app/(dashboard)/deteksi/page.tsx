@@ -43,7 +43,7 @@ export default function DeteksiPage() {
     queryKey: ["settings"],
     queryFn: async () => (await apiClient.get<{ detectionMatchThreshold: number }>("/settings")).data,
   });
-  const matchThreshold = settings?.detectionMatchThreshold ?? 0.7;
+  const matchThreshold = settings?.detectionMatchThreshold ?? 0.65;
 
   async function onManualCheck(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

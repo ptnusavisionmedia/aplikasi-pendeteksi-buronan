@@ -9,6 +9,7 @@ import { detectFace } from "../services/detection-engine-client";
 import { assessLiveness } from "../services/liveness";
 import { findNamedMatches } from "../services/named-matches";
 import { CCTV_FEED_PUBLIC_SELECT } from "../services/cctv-feed-view";
+import { requiredConfidence } from "../services/save-threshold";
 import { prisma } from "../services/prisma";
 import { writeAuditLog } from "../services/audit-log";
 import { env } from "../env";
@@ -125,6 +126,8 @@ const matchSchema = z.object({
   cctvFeedId: z.string().uuid(),
   buronanId: z.string().uuid(),
   confidence: z.number().min(0).max(1),
+  // Set by the detection engine when the face's guessed sex/age contradicts the enrolled photo.
+  demographicMismatch: z.boolean().optional(),
 });
 
 const webhookSchema = matchSchema.extend({
@@ -161,9 +164,10 @@ detectionsRouter.post("/webhook/precheck", async (req, res) => {
   const parsed = matchSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
-  const { cctvFeedId, buronanId, confidence } = parsed.data;
+  const { cctvFeedId, buronanId, confidence, demographicMismatch } = parsed.data;
   const targets = await findMatchTargets(cctvFeedId, buronanId);
-  res.json({ accept: !targets.error && confidence >= (await getConfidenceThreshold()) });
+  const required = requiredConfidence(await getConfidenceThreshold(), demographicMismatch);
+  res.json({ accept: !targets.error && confidence >= required });
 });
 
 /** Called by the detection engine (FastAPI) internally — never exposed to Web/Mobile clients. */
@@ -175,7 +179,7 @@ detectionsRouter.post("/webhook", async (req, res) => {
   const parsed = webhookSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
-  const { cctvFeedId, buronanId, confidence, snapshotUrl, isLive } = parsed.data;
+  const { cctvFeedId, buronanId, confidence, snapshotUrl, isLive, demographicMismatch } = parsed.data;
 
   const targets = await findMatchTargets(cctvFeedId, buronanId);
   if (!targets.cctvFeed) return res.status(404).json({ error: targets.error });
@@ -200,7 +204,7 @@ detectionsRouter.post("/webhook", async (req, res) => {
 
   // FR-19: a high-confidence match no longer auto-escalates. It waits for an officer's
   // confirm/reject decision (see PATCH /:id/confirm|reject) before FR-14 Escalation can fire.
-  const confidenceThreshold = await getConfidenceThreshold();
+  const confidenceThreshold = requiredConfidence(await getConfidenceThreshold(), demographicMismatch);
 
   // Below ambang kecocokan (SystemSetting.detectionMatchThreshold, default 70%) — tidak disimpan
   // ke riwayat deteksi sama sekali. Sebelumnya tetap dibuat sebagai DetectionEvent berstatus

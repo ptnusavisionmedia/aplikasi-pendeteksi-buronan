@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowUp, ArrowDown, ArrowRight, Camera as CameraIcon, GripHo
 import { apiClient, apiErrorMessage } from "@/lib/api-client";
 import { Badge } from "@/components/form";
 import { RetryImage } from "@/components/retry-image";
+import { tierFor, tierLegend } from "@/lib/detection-tier";
 import type { CctvFeed } from "@/lib/types";
 
 type Status = "connecting" | "live" | "error";
@@ -19,6 +20,8 @@ interface DetectedFace {
   // Rule-based dwell-time flag (not ML, no auto-escalation) — seconds this face has lingered
   // roughly in the same spot, once that crosses the engine's loitering threshold.
   loiterSeconds?: number | null;
+  // A followed body rather than a visible face; see apps/web/src/lib/use-live-detection.ts.
+  tracked?: boolean;
 }
 
 interface LiveDetection {
@@ -29,20 +32,6 @@ interface LiveDetection {
 // Same cutoff and reason as apps/web/src/lib/use-live-detection.ts: a box this old no longer says
 // where anyone is.
 const STALE_DETECTION_SECONDS = 3;
-
-/** Green < reportThreshold, yellow reportThreshold-matchThreshold, red >= matchThreshold — the
- * same cutoffs (admin-editable in Pengaturan, SystemSetting.detectionMatchThreshold /
- * detectionReportThreshold) that decide whether apps/api auto-captures the frame into the
- * database (getConfidenceThreshold() in detections.ts). */
-function tierFor(
-  confidence: number,
-  reportThreshold: number,
-  matchThreshold: number
-): { color: string; soft: string; label: string } {
-  if (confidence >= matchThreshold) return { color: "var(--color-coral)", soft: "var(--color-coral-soft)", label: "COCOK TINGGI" };
-  if (confidence >= reportThreshold) return { color: "var(--color-amber)", soft: "var(--color-amber-soft)", label: "MIRIP" };
-  return { color: "var(--color-safe)", soft: "var(--color-safe-soft)", label: "RENDAH" };
-}
 
 /**
  * Mode Fokus: fullscreen live view of one camera. The browser can't play RTSP
@@ -162,7 +151,7 @@ export default function CctvFocusPage() {
       ).data,
   });
   const reportThreshold = settings?.detectionReportThreshold ?? 0.5;
-  const matchThreshold = settings?.detectionMatchThreshold ?? 0.7;
+  const matchThreshold = settings?.detectionMatchThreshold ?? 0.65;
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -463,7 +452,7 @@ export default function CctvFocusPage() {
           <video ref={videoRef} controls autoPlay playsInline muted className="block w-full h-full rounded-xl" />
 
           {faces.map((face, i) => {
-            const tier = tierFor(face.confidence, reportThreshold, matchThreshold);
+            const tier = tierFor(face.confidence, reportThreshold);
             return (
               <div
                 key={i}
@@ -474,6 +463,7 @@ export default function CctvFocusPage() {
                   width: `${(face.bbox[2] - face.bbox[0]) * 100}%`,
                   height: `${(face.bbox[3] - face.bbox[1]) * 100}%`,
                   borderColor: tier.color,
+                  borderStyle: face.tracked ? "dashed" : "solid",
                   boxShadow: `0 0 0 9999px transparent, 0 0 16px 0 ${tier.color}66`,
                 }}
               >
@@ -481,7 +471,9 @@ export default function CctvFocusPage() {
                   className="absolute -top-6 left-0 text-[10.5px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap"
                   style={{ background: tier.color, color: "#fff", transform: feed?.mirror ? "scaleX(-1)" : undefined }}
                 >
-                  {Math.round(face.confidence * 100)}% &middot; {tier.label}
+                  {face.tracked
+                    ? `DIIKUTI · wajah tadi ${Math.round(face.confidence * 100)}%`
+                    : `${Math.round(face.confidence * 100)}% · ${tier.label}`}
                 </span>
                 {face.loiterSeconds != null && (
                   // Rule-based dwell-time flag only — purely informational, no auto-escalation.
@@ -571,11 +563,9 @@ export default function CctvFocusPage() {
 
       {status === "live" && (
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-5 pb-4 text-center text-[11.5px] font-semibold text-white/70">
-          <LegendDot color="var(--color-safe)" label={`< ${Math.round(reportThreshold * 100)}% — rendah`} />
-          {reportThreshold < matchThreshold && (
-            <LegendDot color="var(--color-amber)" label={`${Math.round(reportThreshold * 100)}–${Math.round(matchThreshold * 100)}% — mirip`} />
-          )}
-          <LegendDot color="var(--color-coral)" label={`≥ ${Math.round(matchThreshold * 100)}% — otomatis tersimpan ke database`} />
+          {tierLegend(reportThreshold, matchThreshold).map((item) => (
+            <LegendDot key={item.label} color={item.color} label={item.label} />
+          ))}
         </div>
       )}
     </div>

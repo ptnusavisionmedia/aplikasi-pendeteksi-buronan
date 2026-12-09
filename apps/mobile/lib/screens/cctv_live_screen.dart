@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme.dart';
 import '../models/cctv_feed.dart';
+import '../models/detected_face.dart';
 import '../models/live_detection_settings.dart';
 import '../state/cctv_live_provider.dart';
 import '../widgets/back_button.dart';
@@ -59,8 +60,10 @@ class _TierLegend extends ConsumerWidget {
           data: (s) => s,
           orElse: () => const LiveDetectionSettings.fallback(),
         );
-    final report = (settings.reportThreshold * 100).round();
-    final match = (settings.matchThreshold * 100).round();
+    final floor = (indicationFloor(settings.reportThreshold) * 100).round();
+    final similar = (settings.reportThreshold * 100).round();
+    final save = (settings.matchThreshold * 100).round();
+    final saved = save > similar ? ' · foto disimpan mulai $save%' : ' · foto disimpan';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -69,9 +72,9 @@ class _TierLegend extends ConsumerWidget {
         runSpacing: 6,
         alignment: WrapAlignment.center,
         children: [
-          _LegendDot(color: AppColors.safe, label: '< $report% — rendah'),
-          if (report < match) _LegendDot(color: AppColors.amber, label: '$report–$match% — mirip'),
-          _LegendDot(color: AppColors.coral, label: '≥ $match% — otomatis tersimpan ke database'),
+          _LegendDot(color: AppColors.safe, label: '< $floor% — aman'),
+          if (floor < similar) _LegendDot(color: AppColors.amber, label: '$floor–$similar% — indikasi kemiripan'),
+          _LegendDot(color: AppColors.coral, label: '≥ $similar% — mirip$saved'),
         ],
       ),
     );

@@ -251,7 +251,9 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
                     stageWidth: w,
                     stageHeight: h,
                     mirror: widget.mirror,
-                    color: tierColorFor(face.confidence, settings.reportThreshold, settings.matchThreshold),
+                    compact: widget.compact,
+                    color: tierColorFor(face.confidence, settings.reportThreshold),
+                    tierLabel: tierLabelFor(face.confidence, settings.reportThreshold),
                   )),
           ],
         );
@@ -300,20 +302,34 @@ class _LiveFeedPlayerState extends ConsumerState<LiveFeedPlayer> {
 /// Satu kotak deteksi, diposisikan dengan koordinat piksel absolut dari fraksi `face.bbox`
 /// (0..1) dikali ukuran stage — supaya tetap presisi di ukuran render berapapun (kartu kecil
 /// atau Mode Fokus layar penuh).
+///
+/// Tampilannya mengikuti web: kartu kecil (`compact`) memakai garis tipis dan label hanya persen;
+/// Mode Fokus memakai garis lebih tebal, label "persen · tingkat", lencana "Berdiam", dan kotak
+/// bergeser halus ke posisi baru (web: transition 300 ms).
 class _FaceBox extends StatelessWidget {
   final DetectedFace face;
   final double stageWidth;
   final double stageHeight;
   final bool mirror;
+  final bool compact;
   final Color color;
+  final String tierLabel;
 
   const _FaceBox({
     required this.face,
     required this.stageWidth,
     required this.stageHeight,
     required this.mirror,
+    required this.compact,
     required this.color,
+    required this.tierLabel,
   });
+
+  String get _label {
+    final percent = (face.confidence * 100).round();
+    if (compact) return face.tracked ? 'Diikuti' : '$percent%';
+    return face.tracked ? 'DIIKUTI · wajah tadi $percent%' : '$percent% · $tierLabel';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -325,43 +341,106 @@ class _FaceBox extends StatelessWidget {
     final top = y0 * stageHeight;
     final width = math.max(0.0, (x1 - x0) * stageWidth);
     final height = math.max(0.0, (y1 - y0) * stageHeight);
-    final labelTop = top - 18 < 0 ? 0.0 : top - 18;
+    final labelOffset = compact ? 18.0 : 24.0;
+    final labelTop = top - labelOffset < 0 ? 0.0 : top - labelOffset;
+    final borderWidth = compact ? 2.0 : 3.0;
+    final radius = BorderRadius.circular(3);
 
-    return Positioned(
+    // Mirror sudah membalik seluruh stage (video + kotak) lewat Transform di parent — label
+    // perlu di-balik ulang supaya teksnya tetap terbaca normal, sama seperti
+    // apps/web/src/components/live-feed-video.tsx (transform: mirror ? "scaleX(-1)").
+    Widget unmirrored(Widget child) => Transform(
+          alignment: Alignment.center,
+          transform: mirror ? (Matrix4.identity()..rotateY(math.pi)) : Matrix4.identity(),
+          child: child,
+        );
+
+    Widget pill({required Color background, required String text}) => Container(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 6, vertical: 2),
+          decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(8)),
+          child: Text(
+            text,
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: compact ? 9 : 10.5),
+          ),
+        );
+
+    final content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Badan yang diikuti digambar putus-putus, wajah yang sedang terlihat garis utuh — sama
+        // seperti web (borderStyle: dashed).
+        Positioned.fill(
+          child: face.tracked
+              ? CustomPaint(painter: _DashedBorderPainter(color: color, strokeWidth: borderWidth, radius: 3))
+              : DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: color, width: borderWidth),
+                    borderRadius: radius,
+                  ),
+                ),
+        ),
+        Positioned(
+          left: 0,
+          top: labelTop - top,
+          child: unmirrored(pill(background: color, text: _label)),
+        ),
+        if (!compact && face.loiterSeconds != null)
+          // Penanda berbasis aturan saja — informasi, tanpa eskalasi otomatis.
+          Positioned(
+            left: 0,
+            top: height + 4,
+            child: unmirrored(pill(background: Colors.black87, text: 'Berdiam ${face.loiterSeconds!.round()}s')),
+          ),
+      ],
+    );
+
+    if (compact) {
+      return Positioned(left: left, top: top, width: width, height: height, child: content);
+    }
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.ease,
       left: left,
       top: top,
       width: width,
       height: height,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: color, width: 2),
-              borderRadius: BorderRadius.circular(3),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            top: labelTop - top,
-            // Mirror sudah membalik seluruh stage (video + kotak) lewat Transform di parent —
-            // label perlu di-balik ulang supaya teksnya tetap terbaca normal, sama seperti
-            // apps/web/src/components/live-feed-video.tsx (transform: mirror ? "scaleX(-1)").
-            child: Transform(
-              alignment: Alignment.center,
-              transform: mirror ? (Matrix4.identity()..rotateY(math.pi)) : Matrix4.identity(),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
-                child: Text(
-                  '${(face.confidence * 100).round()}%',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 9),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      child: content,
     );
   }
+}
+
+/// Garis tepi putus-putus untuk kotak "Diikuti" — Flutter tidak punya border putus-putus bawaan.
+class _DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+  final double radius;
+
+  const _DashedBorderPainter({required this.color, required this.strokeWidth, required this.radius});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    final inset = strokeWidth / 2;
+    final outline = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+        Rect.fromLTWH(inset, inset, math.max(0, size.width - strokeWidth), math.max(0, size.height - strokeWidth)),
+        Radius.circular(radius),
+      ));
+    final dash = strokeWidth * 3;
+    final gap = strokeWidth * 2;
+    for (final metric in outline.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        canvas.drawPath(metric.extractPath(distance, math.min(distance + dash, metric.length)), paint);
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter old) =>
+      old.color != color || old.strokeWidth != strokeWidth || old.radius != radius;
 }

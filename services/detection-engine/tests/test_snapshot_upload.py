@@ -11,6 +11,7 @@ from unittest import mock
 
 import numpy as np
 
+from app.core.face import FaceMatch
 from app.services import cctv_stream
 
 
@@ -49,11 +50,12 @@ class SnapshotUploadTest(unittest.IsolatedAsyncioTestCase):
                 test.asked.append(kwargs["json"])
                 return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"accept": test.answer})
 
-        face = SimpleNamespace(embedding=np.zeros(512), bbox=(10.0, 10.0, 100.0, 100.0))
+        face = FaceMatch(np.zeros(512), (10.0, 10.0, 100.0, 100.0))
         for target, replacement in (
             ("extract_embeddings", lambda _image: [face]),
             ("search_face", lambda *_: [SimpleNamespace(score=self.score, payload={"buronan_id": "buronan-a"})]),
             ("get_report_threshold", lambda: 0.5),
+            ("_find_people", lambda frame: []),
             ("upload_snapshot", lambda jpeg: self.uploads.append(jpeg) or "http://storage/snapshot.jpg"),
         ):
             patcher = mock.patch.object(cctv_stream, target, replacement)

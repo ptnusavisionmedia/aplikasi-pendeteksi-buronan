@@ -10,6 +10,9 @@ export interface DetectedFace {
   // Rule-based dwell-time flag (not ML, no auto-escalation) — seconds this face has lingered
   // roughly in the same spot, once that crosses the engine's loitering threshold.
   loiterSeconds?: number | null;
+  // True when the box is a body, not a face: someone whose face matched earlier and who is still
+  // being followed with the face out of view. `confidence` is then that earlier face score.
+  tracked?: boolean;
 }
 
 interface LiveDetectionResponse {

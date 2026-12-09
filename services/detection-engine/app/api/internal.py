@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.core.face import LowQualityFaceError, NoFaceDetectedError, current_device, extract_embedding
-from app.services.cctv_stream import check_feed, get_latest_detections, start_feed, stop_feed
+from app.services.cctv_stream import check_feed, get_latest_detections, running_feed_ids, start_feed, stop_feed
 from app.services.qdrant_client import delete_points, search_face, upsert_face
 
 
@@ -45,7 +45,7 @@ async def enroll(body: EnrollRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     point_id = str(uuid.uuid4())
-    upsert_face(point_id, face.embedding.tolist(), body.buronanId)
+    upsert_face(point_id, face.embedding.tolist(), body.buronanId, face.male_prob, face.age)
     return EnrollResponse(qdrantPointId=point_id)
 
 
@@ -95,6 +95,15 @@ class CctvFeedStartRequest(BaseModel):
     rtspUrl: str
 
 
+class RunningFeedsResponse(BaseModel):
+    feedIds: list[str]
+
+
+@router.get("/cctv-feeds/running", response_model=RunningFeedsResponse)
+async def cctv_running():
+    return RunningFeedsResponse(feedIds=running_feed_ids())
+
+
 @router.post("/cctv-feeds/{feed_id}/start")
 async def cctv_start(feed_id: str, body: CctvFeedStartRequest):
     await start_feed(feed_id, body.rtspUrl)
@@ -134,6 +143,9 @@ class DetectedFace(BaseModel):
     # Rule-based dwell-time flag (seconds this face has lingered roughly in place), or None if it
     # hasn't crossed the loitering threshold — informational only, see cctv_stream._LOITER_SECONDS.
     loiterSeconds: float | None = None
+    # True when this is a body, not a face: someone whose face matched earlier and who is still
+    # being followed with the face out of view. `confidence` is then that earlier face score.
+    tracked: bool = False
 
 
 class LiveDetectionResponse(BaseModel):
@@ -159,6 +171,7 @@ async def cctv_live_detection(feed_id: str):
                 buronanId=d["buronan_id"],
                 ageSeconds=d["age_seconds"],
                 loiterSeconds=d.get("loiter_seconds"),
+                tracked=d.get("tracked", False),
             )
             for d in detections
         ],

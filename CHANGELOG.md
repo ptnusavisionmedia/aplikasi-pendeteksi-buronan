@@ -7,6 +7,38 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
 
 ## [Unreleased]
 
+### Fixed (kamera dipasang ulang sendiri — 2026-12-09)
+- **Mesin deteksi yang dinyalakan setelah API, atau yang crash lalu dinyalakan lagi, kini mendapat kameranya
+  kembali dalam ~15 detik** tanpa memulai ulang API. Sebelumnya kamera tetap tampil ACTIVE/"Terhubung" tetapi
+  tidak ada yang memantau sampai API dimulai ulang. API menanyakan ke mesin kamera mana yang sedang berjalan
+  (`GET /internal/cctv-feeds/running`) dan memasang yang kurang; kegagalan dicatat sekali, bukan tiap 15 detik.
+  Mesin deteksi perlu dinyalakan ulang.
+
+### Changed (mobile disamakan dengan web — 2026-12-09)
+- **Mode Fokus di mobile kini seperti di web:** label kotak "persen · tingkat" (AMAN / INDIKASI KEMIRIPAN / MIRIP),
+  "DIIKUTI · wajah tadi N%" untuk kotak badan (garis putus-putus), lencana "Berdiam N detik", garis lebih tebal,
+  dan kotak bergeser halus ke posisi baru. Kartu kecil di daftar CCTV tetap hanya menampilkan persen.
+  Perlu APK baru (sudah dipasang ke HP uji).
+
+### Changed (tingkat kecocokan — 2026-12-09)
+- **Tiga tingkat kecocokan di tayangan langsung:** hijau di bawah 20% (aman), kuning 20–50% (indikasi kemiripan),
+  merah dari 50% (mirip). Foto baru disimpan mulai 55%. Label di Pengaturan menjadi "Ambang mirip" dan
+  "Ambang simpan foto". Perlu deploy web dan APK baru.
+- **Foto disimpan mulai 65%** (ambang simpan di Pengaturan dan bawaan kode; sebelumnya 0,10 di Pengaturan).
+
+### Added (mengikuti badan — 2026-12-09)
+- **Orang yang wajahnya cocok tetap diikuti saat wajahnya tidak terlihat** (menoleh, membelakangi kamera,
+  menjauh), dalam satu kamera, paling lama 60 detik. Digambar sebagai kotak badan putus-putus berlabel
+  "DIIKUTI"; tidak pernah disimpan atau dilaporkan. Butuh `services/detection-engine/models/yolox_s.onnx`
+  (lihat `models/README.md`); tanpa berkas itu fitur ini mati dan sisanya tetap jalan. Mesin deteksi perlu
+  dinyalakan ulang; label "DIIKUTI" perlu deploy web dan APK baru.
+
+### Added (umur dan jenis kelamin — 2026-12-09)
+- **Perkiraan umur dan jenis kelamin sebagai pemeriksaan silang.** Bila wajah di CCTV tampak berlawanan jenis
+  kelamin atau terpaut sekitar 20 tahun dari foto buronan yang cocok, kecocokan itu baru disimpan pada skor
+  10 poin lebih tinggi. Perkiraan foto pendaftaran dicatat di Qdrant; foto lama diisi dengan
+  `services/detection-engine/scripts/isi_umur_kelamin.py`. Mesin deteksi dan API perlu dinyalakan ulang.
+
 ### Fixed (kotak wajah tertinggal — 2026-12-09)
 - **Kotak wajah di Mode Fokus mengikuti orang yang bergerak.** Mesin deteksi tidak lagi berhenti membaca kamera
   selama menyimpan kecocokan (penyimpanan pindah ke latar belakang), dan wajah yang buram karena gerak tetap
@@ -20,6 +52,8 @@ mengkonsumsi perubahan v0.2.x — lihat "Known follow-ups" di bawah.
   lebih jauh. Foto pendaftaran dan foto unggahan tetap minimal 80 px. Mesin deteksi perlu dinyalakan ulang.
 - **Batas wajah per frame di GPU naik dari 20 ke 40** (CPU tetap 5). Di RX 580 frame 36 wajah terukur 559 ms,
   frame 20 wajah 287 ms. Mesin deteksi perlu dinyalakan ulang.
+- **Batas lebar wajah CCTV turun lagi dari 48 px ke 32 px** (jangkauan Tapo C200 sekitar 6 m). Kecocokan pada
+  wajah sekecil ini hanya petunjuk lemah: skor rata-rata uji 0,62 di 32 px. Mesin deteksi perlu dinyalakan ulang.
 
 ### Fixed (uji menyeluruh — 2026-12-08)
 - **Eskalasi bisa dipakai dari aplikasi:** tombol Konfirmasi/Tolak di detail deteksi (web dan mobile); foto

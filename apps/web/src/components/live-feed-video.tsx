@@ -47,7 +47,6 @@ export function LiveFeedVideo({
   });
   const faces = useLiveDetection(feedId, showDetection && status === "live", settings?.liveDetectionPollIntervalMs ?? 1200);
   const reportThreshold = settings?.detectionReportThreshold ?? 0.5;
-  const matchThreshold = settings?.detectionMatchThreshold ?? 0.7;
 
   useEffect(() => {
     let hls: Hls | null = null;
@@ -224,7 +223,7 @@ export function LiveFeedVideo({
         <video ref={videoRef} autoPlay playsInline muted loop className="w-full h-full object-cover" />
         {showDetection &&
           faces.map((face, i) => {
-            const tier = tierFor(face.confidence, reportThreshold, matchThreshold);
+            const tier = tierFor(face.confidence, reportThreshold);
             return (
               <div
                 key={i}
@@ -235,13 +234,14 @@ export function LiveFeedVideo({
                   width: `${(face.bbox[2] - face.bbox[0]) * 100}%`,
                   height: `${(face.bbox[3] - face.bbox[1]) * 100}%`,
                   borderColor: tier.color,
+                  borderStyle: face.tracked ? "dashed" : "solid",
                 }}
               >
                 <span
                   className="absolute -top-4 left-0 text-[9px] font-bold px-1 py-0.5 rounded whitespace-nowrap leading-none"
                   style={{ background: tier.color, color: "#fff", transform: mirror ? "scaleX(-1)" : undefined }}
                 >
-                  {Math.round(face.confidence * 100)}%
+                  {face.tracked ? "Diikuti" : `${Math.round(face.confidence * 100)}%`}
                 </span>
               </div>
             );

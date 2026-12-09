@@ -13,8 +13,10 @@ import cv2
 import httpx
 
 from app.config import settings
-from app.core.face import extract_embeddings
+from app.core import person
+from app.core.face import current_device, demographics_contradict, extract_embeddings
 from app.services.settings_sync import get_report_threshold
+from app.services.person_tracks import FeedTracks
 from app.services.qdrant_client import search_face
 from app.services.storage import upload_snapshot
 
@@ -137,6 +139,32 @@ def _follow_blurry_faces(blurry_boxes: list[list[float]], previous: list[dict], 
 _running_tasks: dict[str, asyncio.Task] = {}
 _grabbers: dict[str, "_FrameGrabber"] = {}
 
+# People being followed per feed after their face matched (see person_tracks).
+_person_tracks: dict[str, FeedTracks] = {}
+
+
+def _find_people(frame) -> list[tuple[tuple, object]]:
+    """Body boxes (normalized 0..1) with clothing signatures. Runs in the detection executor."""
+    device = current_device() or {}
+    height, width = frame.shape[:2]
+    return [
+        ((x1 / width, y1 / height, x2 / width, y2 / height), person.clothing_signature(frame, (x1, y1, x2, y2)))
+        for x1, y1, x2, y2 in person.detect_people(frame, device.get("provider"), settings.face_gpu_device_id)
+    ]
+
+
+async def _followed_people(feed_id: str, frame, face_entries: list[dict], now: float) -> list[dict]:
+    """Overlay entries for people still being followed although their face is not visible in this
+    frame. Bodies are only looked for while it can matter: someone in this frame looks like a
+    buronan, or someone who did is still being followed — an ordinary frame pays nothing."""
+    tracks = _person_tracks.setdefault(feed_id, FeedTracks())
+    threshold = get_report_threshold()
+    someone_similar = any(f["buronan_id"] is not None and f["confidence"] >= threshold for f in face_entries)
+    if not someone_similar and not tracks.following(now):
+        return []
+    people = await asyncio.get_running_loop().run_in_executor(_detection_executor, _find_people, frame)
+    return tracks.update(people, face_entries, threshold, now)
+
 # Latest faces seen per feed (up to max_faces_per_frame()), for the live bbox overlay (Mode Fokus) —
 # independent of whether any of them was confident enough to get written to the database. Cleared
 # whenever a capture tick sees no face, so the overlay disappears instead of showing a stale box.
@@ -175,6 +203,13 @@ def get_latest_detections(feed_id: str) -> list[dict] | None:
         return None
     now = time.time()
     return [{**d, "age_seconds": now - d["seen_at"]} for d in detections]
+
+
+def running_feed_ids() -> list[str]:
+    """Feeds whose capture loop is alive right now. apps/api asks this every few seconds and
+    re-arms the ones missing, which is how a freshly started (or crashed) engine gets its cameras
+    back without anyone restarting the API."""
+    return [feed_id for feed_id, task in _running_tasks.items() if not task.done()]
 
 
 async def start_feed(feed_id: str, rtsp_url: str) -> None:
@@ -217,6 +252,7 @@ async def stop_feed(feed_id: str) -> None:
         grabber.stop()
     _latest_detection.pop(feed_id, None)
     _latest_detection_frame_ts.pop(feed_id, None)
+    _person_tracks.pop(feed_id, None)
     for key in [k for k in _vote_counts if k[0] == feed_id]:
         del _vote_counts[key]
     for key in [k for k in _last_declined if k[0] == feed_id]:
@@ -465,7 +501,12 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
         # otherwise a faster worker on an older, face-less frame could blank out a fresher
         # worker's still-in-flight detection.
         if captured_at >= _latest_detection_frame_ts.get(feed_id, 0.0):
-            _latest_detection.pop(feed_id, None)
+            # No face, but someone whose face matched a moment ago may still be there, turned away.
+            followed = await _followed_people(feed_id, frame, [], time.time())
+            if followed:
+                _latest_detection[feed_id] = followed
+            else:
+                _latest_detection.pop(feed_id, None)
             _latest_detection_frame_ts[feed_id] = captured_at
         return
 
@@ -489,6 +530,10 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
                 "bbox": normalized(face.bbox),
                 "confidence": float(best.score) if best else 0.0,
                 "buronan_id": best.payload["buronan_id"] if best else None,
+                # The face looks like the other sex, or a generation older/younger, than the
+                # enrolled photo it matched: apps/api then asks for a higher score before saving.
+                "demographic_mismatch": bool(best)
+                and demographics_contradict(face, best.payload.get("male_prob"), best.payload.get("age")),
             }
         )
 
@@ -507,10 +552,13 @@ async def _process_frame(feed_id: str, frame, captured_at: float) -> None:
         )
         overlay = scored + moved
         _update_dwell_tracking(feed_id, overlay, now)
-        # Live overlay (Mode Fokus): every face gets a box, regardless of match confidence — the
-        # green/yellow/red tiering happens client-side purely from this score.
-        _latest_detection[feed_id] = overlay
-        _latest_detection_frame_ts[feed_id] = captured_at
+        followed = await _followed_people(feed_id, frame, overlay, now)
+        # Another worker may have finished a newer frame while this one looked for bodies.
+        if captured_at >= _latest_detection_frame_ts.get(feed_id, 0.0):
+            # Live overlay (Mode Fokus): every face gets a box, regardless of match confidence —
+            # the green/yellow/red tiering happens client-side purely from this score.
+            _latest_detection[feed_id] = overlay + followed
+            _latest_detection_frame_ts[feed_id] = captured_at
 
     if not matches:
         # Only blurry faces this frame: nothing new is known about who is there, so the streaks
@@ -593,7 +641,12 @@ async def _report_matches(feed_id: str, matches: list[dict], frame, now: float) 
             for match in matches:
                 buronan_id = match["buronan_id"]
                 score = match["confidence"]
-                report = {"cctvFeedId": feed_id, "buronanId": buronan_id, "confidence": score}
+                report = {
+                    "cctvFeedId": feed_id,
+                    "buronanId": buronan_id,
+                    "confidence": score,
+                    "demographicMismatch": match.get("demographic_mismatch", False),
+                }
 
                 if not await _api_will_keep(client, report):
                     _last_declined[(feed_id, buronan_id)] = (now, score)

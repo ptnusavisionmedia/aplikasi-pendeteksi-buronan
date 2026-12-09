@@ -15,13 +15,13 @@ class LiveDetectionSettings {
   const LiveDetectionSettings.fallback()
       : pollIntervalMs = 1200,
         reportThreshold = 0.5,
-        matchThreshold = 0.7;
+        matchThreshold = 0.65;
 
   factory LiveDetectionSettings.fromJson(Map<String, dynamic> json) {
     return LiveDetectionSettings(
       pollIntervalMs: (json['liveDetectionPollIntervalMs'] as num?)?.toInt() ?? 1200,
       reportThreshold: (json['detectionReportThreshold'] as num?)?.toDouble() ?? 0.5,
-      matchThreshold: (json['detectionMatchThreshold'] as num?)?.toDouble() ?? 0.7,
+      matchThreshold: (json['detectionMatchThreshold'] as num?)?.toDouble() ?? 0.65,
     );
   }
 }

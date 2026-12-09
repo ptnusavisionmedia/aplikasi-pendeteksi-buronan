@@ -12,7 +12,7 @@ const DEFAULT_SETTINGS = {
   cctvAutoCheckIntervalSeconds: 30,
   liveDetectionPollIntervalMs: 1200,
   detectionReportThreshold: 0.5,
-  detectionMatchThreshold: 0.7,
+  detectionMatchThreshold: 0.65,
 };
 
 export async function getOrCreateSettings() {

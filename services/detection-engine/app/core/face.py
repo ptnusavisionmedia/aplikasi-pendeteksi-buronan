@@ -21,12 +21,14 @@ _load_lock = threading.Lock()
 MIN_ENROLL_FACE_WIDTH_PX = 80
 
 # Smallest face a live CCTV frame is matched for, measured in pixels of the image the camera
-# actually sent, not of the downscaled copy that detection runs on. Lowered from 80: on InsightFace's
-# sample faces the mean score against the enrolled photo was 0.89 at 80 px, 0.80 at 48 px and 0.77
-# at 40 px, then fell off (0.62 at 32 px). 48 px roughly doubles a camera's reach (a 1080p camera
-# with a 75° view: 2.5 m -> about 4 m). See vault/04-Research/2026-12-09 - Backlight, Jarak 10-20
-# Meter, dan Kotak Wajah Tertinggal.md.
-MIN_CCTV_FACE_WIDTH_PX = 48
+# actually sent, not of the downscaled copy that detection runs on. Lowered from 80 to 48, then to
+# 32 to reach a doorway about 6 m from a 1080p camera with a 75° view. On InsightFace's sample
+# faces the mean score against the enrolled photo was 0.89 at 80 px, 0.80 at 48 px, 0.70 at 35 px
+# and 0.62 at 32 px (lowest single face 0.44), so a match on a face this small is a weak hint, not
+# an identification. Below about 28 px the detector starts missing faces and scores collapse
+# (0.34 at 24 px). See vault/04-Research/2026-12-09 - Backlight, Jarak 10-20 Meter, dan Kotak
+# Wajah Tertinggal.md.
+MIN_CCTV_FACE_WIDTH_PX = 32
 
 # Longest side (px) of the copy that face *detection* runs on. Faces that are found are then
 # cropped from the original frame for recognition, so this cap costs no recognition detail.
@@ -52,9 +54,11 @@ MAX_FACES_CPU = 5
 
 
 def _build_face_app(providers: list) -> FaceAnalysis:
-    # Only these two are used; buffalo_l also ships landmark and gender/age models that would
-    # otherwise run on every face for results nothing reads.
-    face_app = FaceAnalysis(name="buffalo_l", allowed_modules=["detection", "recognition"], providers=providers)
+    # buffalo_l also ships two landmark models that would otherwise run on every face for results
+    # nothing reads. Gender/age is kept: it is the cross-check in demographics_contradict().
+    face_app = FaceAnalysis(
+        name="buffalo_l", allowed_modules=["detection", "recognition", "genderage"], providers=providers
+    )
     face_app.prepare(ctx_id=0, det_size=(640, 640))
     return face_app
 
@@ -142,6 +146,54 @@ class FaceMatch(NamedTuple):
 
     embedding: np.ndarray | None
     bbox: tuple[float, float, float, float]  # x1, y1, x2, y2 in source image pixels
+    # The gender/age model's guess for this face, or None when it wasn't run. A guess, never a fact.
+    male_prob: float | None = None
+    age: int | None = None
+
+
+# Both guesses must be at least this sure of opposite sexes before they count as a contradiction.
+_SEX_CERTAINTY = 0.9
+# Guessed ages this far apart count as a contradiction. On InsightFace's sample faces the guess
+# moved by at most 6 years between a large face and the same face at 40 px.
+_AGE_GAP_YEARS = 20
+# Below this width the age guess is not used: at 32 px it drifted by up to 16 years.
+_MIN_WIDTH_FOR_AGE_PX = 48
+
+
+def _estimate_demographics(face_app, image: np.ndarray, bbox) -> tuple[float | None, int | None]:
+    """Runs buffalo_l's gender/age model on the face at `bbox` (pixels of `image`). Returns
+    (probability the face is male, age in years), or (None, None) when the model isn't loaded."""
+    model = getattr(face_app, "models", {}).get("genderage")
+    if model is None:
+        return None, None
+    width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    center = (bbox[2] + bbox[0]) / 2, (bbox[3] + bbox[1]) / 2
+    size = model.input_size[0]
+    aligned, _ = face_align.transform(image, center, size, size / (max(width, height) * 1.5), 0)
+    blob = cv2.dnn.blobFromImage(
+        aligned, 1.0 / model.input_std, model.input_size, (model.input_mean,) * 3, swapRB=True
+    )
+    female, male, age = model.session.run(model.output_names, {model.input_name: blob})[0][0][:3]
+    return float(1.0 / (1.0 + np.exp(float(female) - float(male)))), int(round(float(age) * 100))
+
+
+def demographics_contradict(
+    probe: "FaceMatch", enrolled_male_prob: float | None, enrolled_age: int | None
+) -> bool:
+    """Whether a CCTV face looks like a different kind of person than the enrolled photo it
+    matched: the opposite sex with both guesses sure of it, or about a generation apart in age.
+
+    Both sides are the same model's guess (the enrolled one was stored at enrolment), so its
+    systematic errors largely cancel. It is still only a guess — the caller raises the score a
+    match needs, it never rejects a match outright on this."""
+    if probe.male_prob is not None and enrolled_male_prob is not None:
+        sure = (probe.male_prob, enrolled_male_prob)
+        if min(sure) <= 1 - _SEX_CERTAINTY and max(sure) >= _SEX_CERTAINTY:
+            return True
+    wide_enough = probe.bbox[2] - probe.bbox[0] >= _MIN_WIDTH_FOR_AGE_PX
+    if wide_enough and probe.age is not None and enrolled_age is not None:
+        return abs(probe.age - enrolled_age) >= _AGE_GAP_YEARS
+    return False
 
 
 def extract_embedding(image_bytes: bytes) -> FaceMatch:
@@ -155,16 +207,16 @@ def extract_embedding(image_bytes: bytes) -> FaceMatch:
     if image is None:
         raise NoFaceDetectedError("File bukan gambar yang valid")
 
-    normalized = _normalize_lighting(image)
-    faces = get_face_app().get(normalized)
+    face_app = get_face_app()
+    searched = _normalize_lighting(image)
+    faces = face_app.get(searched)
     offset = 0
     if not faces:
         # The detector misses a face that fills the whole picture (ID photo, close selfie); with
         # empty space around it, it finds it.
         offset = max(image.shape[:2]) // 2
-        faces = get_face_app().get(
-            cv2.copyMakeBorder(normalized, offset, offset, offset, offset, cv2.BORDER_CONSTANT)
-        )
+        searched = cv2.copyMakeBorder(searched, offset, offset, offset, offset, cv2.BORDER_CONSTANT)
+        faces = face_app.get(searched)
     if not faces:
         raise NoFaceDetectedError("Tidak ada wajah terdeteksi pada foto")
 
@@ -174,7 +226,8 @@ def extract_embedding(image_bytes: bytes) -> FaceMatch:
         raise LowQualityFaceError("Resolusi wajah terlalu kecil, mohon unggah foto yang lebih jelas")
 
     embedding = face.normed_embedding.astype(np.float32)
-    return FaceMatch(embedding=embedding, bbox=tuple(float(v) - offset for v in face.bbox))
+    male_prob, age = _estimate_demographics(face_app, searched, face.bbox)
+    return FaceMatch(embedding, tuple(float(v) - offset for v in face.bbox), male_prob, age)
 
 
 def _downscale_for_detection(frame: np.ndarray) -> np.ndarray:
@@ -248,10 +301,13 @@ def extract_embeddings(frame: np.ndarray) -> list[FaceMatch]:
             continue
         face = Face(kps=landmarks)
         recognition.get(region, face)
+        male_prob, age = _estimate_demographics(face_app, region, boxes[i] - np.tile(origin, 2))
         matches.append(
             FaceMatch(
                 embedding=face.normed_embedding.astype(np.float32),
                 bbox=tuple(float(v) for v in boxes[i]),
+                male_prob=male_prob,
+                age=age,
             )
         )
 

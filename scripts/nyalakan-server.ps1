@@ -52,7 +52,8 @@ if (-not (Test-Listening 4001)) {
     Write-Host 'Menyalakan API...'
     Start-Window 'Sigap - API' $root 'pnpm.cmd --filter api dev'
 } elseif ($engineStarted) {
-    Write-Warning 'API sudah hidup lebih dulu. Tutup jendela API lalu jalankan skrip ini lagi, supaya deteksi kamera aktif.'
+    # API memeriksa mesin deteksi tiap ~15 detik dan memasang ulang kamera yang belum dipantau.
+    Write-Host 'API sudah hidup; kamera dipasang ke mesin deteksi otomatis dalam ~15 detik.'
 }
 $apiOk = Wait-Listening 4001 90
 
